@@ -1,6 +1,9 @@
 import { selectHero } from "../../drizzle/queries/hero";
+import { isValidSkillLoadout } from "../../constants/skills";
 import { calculateStatsHelper } from "../../helpers/calculateStatsHelper";
-import { fightRoomsCache, userRoomsCache } from "../socketCache";
+import { startFablePvpRoom } from "../../helpers/fablePvpCoordinator";
+import { fightRoomsCache, userRoomsCache, userSockets } from "../socketCache";
+import { topic } from "../socketTopics";
 
 export const joinRoomRoute = async (
   server: Bun.Server,
@@ -15,73 +18,82 @@ export const joinRoomRoute = async (
   console.log("JOINING_ROOM");
 
   try {
-    const hero = await selectHero(parsedMessage.heroId);
-    console.log("Hero", hero);
-    if (hero) {
-      const { hp: calcHp, ...calcStats } = calculateStatsHelper(hero);
-      console.log("CALC_STATS", calcStats);
-
-      const selectedRoom = fightRoomsCache.get(parsedMessage.roomId);
-
-      if (selectedRoom) {
-        //TODO: should not be even possible to join if the fight is already in progress
-        if (selectedRoom.players.length >= 2) {
-          ws.send(
-            JSON.stringify({
-              type: "error",
-              message: "Room is already full.",
-            }),
-          );
-          return;
-        }
-
-        // Add player to the room with stats
-        selectedRoom.players.push({
-          id: parsedMessage.heroId,
-          name: hero.nickname,
-          avatar: hero.avatar,
-          hp: calcHp,
-          maxHp: calcHp,
-          stats: calcStats,
-          lvl: hero.lvl,
-          exp: hero.exp,
-          statsPoints: hero.statsPoints,
-          items: hero.items ?? [],
-          souls: hero.souls ?? 0,
-          shardsA: hero.shardsA ?? 0,
-          shardsB: hero.shardsB ?? 0,
-          shardsC: hero.shardsC ?? 0,
-          history: {
-            // Need to add to Hero DB object
-            win: 0,
-            loss: 0,
-          },
-        });
-
-        selectedRoom.status = "active";
-
-        userRoomsCache.set(parsedMessage.heroId, {
-          id: parsedMessage.roomId,
-          isPvp: true,
-        });
-
-        ws.subscribe(parsedMessage.roomId);
-        console.log("FIGHT_ROOMS", fightRoomsCache);
-        // Notify players about the fight starting
-        server.publish(
-          parsedMessage.roomId,
-          JSON.stringify({
-            type: "personal_room_update",
-            data: selectedRoom,
-          }),
-        );
-      } else {
-        console.log("NO_ROOM_FOR_THIS_USER");
-      }
-    } else {
-      console.log("NO_HERO_FOUND");
+    if (
+      ws.data.heroId !== parsedMessage.heroId ||
+      userSockets.get(parsedMessage.heroId) !== ws ||
+      userRoomsCache.has(parsedMessage.heroId)
+    ) {
+      return;
     }
+
+    const hero = await selectHero(parsedMessage.heroId);
+    if (!hero) {
+      console.log("NO_HERO_FOUND");
+      return;
+    }
+
+    const selectedRoom = fightRoomsCache.get(parsedMessage.roomId);
+    if (!selectedRoom) {
+      console.log("NO_ROOM_FOR_THIS_USER");
+      return;
+    }
+
+    if (
+      selectedRoom.status !== "waiting" ||
+      selectedRoom.players.length !== 1 ||
+      selectedRoom.creator.heroId === parsedMessage.heroId
+    ) {
+      ws.send(
+        JSON.stringify({
+          type: "error",
+          message: "Room is not open for joining.",
+        }),
+      );
+      return;
+    }
+
+    const { hp: calcHp, ...calcStats } = calculateStatsHelper(hero);
+    selectedRoom.players.push({
+      id: parsedMessage.heroId,
+      name: hero.nickname,
+      avatar: hero.avatar,
+      hp: calcHp,
+      maxHp: calcHp,
+      stats: calcStats,
+      lvl: hero.lvl,
+      exp: hero.exp,
+      statsPoints: hero.statsPoints,
+      items: hero.items?.filter(item => item.equipped) ?? [],
+      souls: hero.souls ?? 0,
+      shardsA: hero.shardsA ?? 0,
+      shardsB: hero.shardsB ?? 0,
+      shardsC: hero.shardsC ?? 0,
+      history: {
+        win: 0,
+        loss: 0,
+      },
+      skillLoadout: isValidSkillLoadout(
+        hero.skillLoadout,
+        hero.lvl,
+        hero.criticalStrikes,
+      )
+        ? hero.skillLoadout
+        : undefined,
+      criticalStrikes: hero.criticalStrikes,
+    });
+
+    // Joined duels leave the legacy cache and run on Fable Brace PvP.
+    fightRoomsCache.delete(selectedRoom.id);
+    startFablePvpRoom(server, selectedRoom);
+
+    server.publish(
+      topic.activeFightRooms,
+      JSON.stringify({
+        type: topic.activeFightRooms,
+        rooms: Array.from(fightRoomsCache.values()),
+      }),
+    );
   } catch (err) {
-    console.log("BAD_ERROR_500");
+    console.log("BAD_ERROR_500", err);
   }
 };

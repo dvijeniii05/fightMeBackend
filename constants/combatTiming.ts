@@ -11,3 +11,9 @@ export const DEFENSE_COMMIT_DEADLINE_MS = 2300;
 export const INTER_EXCHANGE_PAUSE_MS = 1200;
 export const INTER_ROUND_PAUSE_MS = 1500;
 export const MIN_RESULT_DISPLAY_MS = 500;
+export const PVP_PLAN_DEADLINE_MS = 30_000;
+export const PVP_BRACE_WINDOW_MS = 10_000;
+// Covers own-defense presentation plus the own-strike recap on each client.
+export const PVP_ROUND_PAUSE_MS = 4000;
+// A defense cannot reach the server sooner than braceAt + (windup - offset).
+export const PVP_TIMING_SLACK_MS = 50;

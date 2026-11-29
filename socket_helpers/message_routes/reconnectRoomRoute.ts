@@ -1,5 +1,6 @@
 import { fightRoomsCache, userRoomsCache, userSockets } from "../socketCache";
 import { sendFableReconnectSnapshot } from "../../helpers/sendFableReconnectSnapshot";
+import { sendFablePvpSnapshot } from "../../helpers/fablePvpCoordinator";
 
 export const reconnectRoomRoute = (
   server: Bun.Server,
@@ -19,6 +20,7 @@ export const reconnectRoomRoute = (
     )
       return;
     if (sendFableReconnectSnapshot(ws, parsedMessage.heroId)) return;
+    if (sendFablePvpSnapshot(ws, parsedMessage.heroId)) return;
     const userRoom = userRoomsCache.get(parsedMessage.heroId);
 
     if (!userRoom) {

@@ -13,6 +13,7 @@ import type {
 } from "../types/fableProtocol";
 import type {
   FableExchange,
+  FablePlayer,
   FableRoomType,
   FableRound,
 } from "../types/roomType";
@@ -77,6 +78,90 @@ export const inspectFableRoomDefenseDeadlines = (roomId: string) => {
   ).length;
 };
 
+// Applies one strike to the defender and returns the published outcome fields.
+export const applyFableStrike = ({
+  room,
+  attacker,
+  defender,
+  strike,
+  defense,
+  forceMiss = false,
+}: {
+  room: Pick<FableRoomType, "players">;
+  attacker: FablePlayer;
+  defender: FablePlayer;
+  strike: NonNullable<FableExchange["strike"]>;
+  defense: CommittedDefense | null;
+  forceMiss?: boolean;
+}): Omit<FableExchangeResolvedPayload, "exchangeIndex"> => {
+  const skill = COMBAT_SKILLS[strike.skillId];
+  const attemptedBlockTier =
+    defense && !forceMiss
+      ? classifyBlockTier(
+          strike.direction,
+          defense.direction,
+          defense.blockOffsetMs,
+        )
+      : "none";
+  const blockTier =
+    defender.blockDisabled || !skill.blockable
+      ? "none"
+      : attemptedBlockTier === "perfect" && !skill.parryable
+        ? "basic"
+        : attemptedBlockTier;
+  delete defender.blockDisabled;
+  const strikeResult = resolveStrike({
+    attacker: {
+      stats: attacker.stats,
+      nextStrikeBuff: strike.damageBuff ?? undefined,
+    },
+    defender: {
+      hp: defender.hp,
+      stats: defender.stats,
+    },
+    skillId: strike.skillId,
+    defense: { blockTier },
+    modifiers: getWoundStrikeModifiers(attacker, defender),
+  });
+
+  defender.hp = strikeResult.resultingHp;
+  if (skill.lifeStealPercent > 0 && strikeResult.damage > 0) {
+    attacker.hp = Math.min(
+      attacker.maxHp,
+      attacker.hp +
+        Math.round((strikeResult.damage * skill.lifeStealPercent) / 100),
+    );
+  }
+  if (skill.deniesOpponentBlock) defender.blockDisabled = true;
+  if (blockTier === "perfect") {
+    defender.nextStrikeBuff = { damageMult: PARRY_BUFF_MULT };
+  }
+  applyFableWoundOutcome(
+    defender,
+    strike.direction,
+    blockTier,
+    strikeResult.isEvade,
+  );
+
+  return {
+    skillId: strike.skillId,
+    attackZone: strike.direction,
+    blockZone: defense?.direction ?? null,
+    blockTier,
+    isCrit: strikeResult.isCrit,
+    isEvade: strikeResult.isEvade,
+    damage: strikeResult.damage,
+    hp: Object.fromEntries(room.players.map(player => [player.id, player.hp])),
+    stamina: Object.fromEntries(
+      room.players.map(player => [player.id, player.stamina]),
+    ),
+    status: buildFableStatus(room),
+    ...(blockTier === "perfect"
+      ? { parryBuff: { playerId: defender.id } }
+      : {}),
+  };
+};
+
 export const resolveFableExchange = ({
   server,
   room,
@@ -106,71 +191,17 @@ export const resolveFableExchange = ({
   );
   if (!attacker || !defender) return null;
 
-  const skill = COMBAT_SKILLS[exchange.strike.skillId];
-  const attemptedBlockTier = defense
-    ? classifyBlockTier(
-        exchange.strike.direction,
-        defense.direction,
-        defense.blockOffsetMs,
-      )
-    : "none";
-  const blockTier =
-    defender.blockDisabled || !skill.blockable
-      ? "none"
-      : attemptedBlockTier === "perfect" && !skill.parryable
-        ? "basic"
-        : attemptedBlockTier;
-  delete defender.blockDisabled;
-  const strikeResult = resolveStrike({
-    attacker: {
-      stats: attacker.stats,
-      nextStrikeBuff: exchange.strike.damageBuff ?? undefined,
-    },
-    defender: {
-      hp: defender.hp,
-      stats: defender.stats,
-    },
-    skillId: exchange.strike.skillId,
-    defense: { blockTier },
-    modifiers: getWoundStrikeModifiers(attacker, defender),
-  });
-
-  defender.hp = strikeResult.resultingHp;
-  if (skill.lifeStealPercent > 0 && strikeResult.damage > 0) {
-    attacker.hp = Math.min(
-      attacker.maxHp,
-      attacker.hp +
-        Math.round((strikeResult.damage * skill.lifeStealPercent) / 100),
-    );
-  }
-  if (skill.deniesOpponentBlock) defender.blockDisabled = true;
-  if (blockTier === "perfect") {
-    defender.nextStrikeBuff = { damageMult: PARRY_BUFF_MULT };
-  }
-  applyFableWoundOutcome(
+  const outcome = applyFableStrike({
+    room,
+    attacker,
     defender,
-    exchange.strike.direction,
-    blockTier,
-    strikeResult.isEvade,
-  );
-
+    strike: exchange.strike,
+    defense,
+  });
+  const blockTier = outcome.blockTier;
   const resolution: FableExchangeResolvedPayload = {
     exchangeIndex: exchange.exchangeIndex,
-    skillId: exchange.strike.skillId,
-    attackZone: exchange.strike.direction,
-    blockZone: defense?.direction ?? null,
-    blockTier,
-    isCrit: strikeResult.isCrit,
-    isEvade: strikeResult.isEvade,
-    damage: strikeResult.damage,
-    hp: Object.fromEntries(room.players.map(player => [player.id, player.hp])),
-    stamina: Object.fromEntries(
-      room.players.map(player => [player.id, player.stamina]),
-    ),
-    status: buildFableStatus(room),
-    ...(blockTier === "perfect"
-      ? { parryBuff: { playerId: defender.id } }
-      : {}),
+    ...outcome,
   };
 
   exchange.defense = defense;

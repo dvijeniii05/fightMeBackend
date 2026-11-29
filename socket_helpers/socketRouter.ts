@@ -14,6 +14,11 @@ import {
   cancelPreparedFablePveRoom,
   readyFablePveRoom,
 } from "../helpers/activateFablePveRoom";
+import {
+  braceFablePvp,
+  commitFablePvpDefense,
+  commitFablePvpPlan,
+} from "../helpers/fablePvpCoordinator";
 import { fableFightRoomsCache, userSockets } from "./socketCache";
 
 export const messageRouter = async (
@@ -75,6 +80,12 @@ export const messageRouter = async (
       return commitStrikeRoute(server, ws, rest);
     case "commitDefense":
       return commitDefenseRoute(server, ws, rest);
+    case "pvpCommitPlan":
+      return commitFablePvpPlan(server, ws, rest);
+    case "pvpBrace":
+      return braceFablePvp(server, ws, rest);
+    case "pvpCommitDefense":
+      return commitFablePvpDefense(server, ws, rest);
     default:
       ws.send(JSON.stringify({ type: "error", message: "Unknown type" }));
   }

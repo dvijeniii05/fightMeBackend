@@ -9,7 +9,7 @@ import type {
   RoomType,
 } from "../types/roomType";
 
-const initializeFablePlayer = (player: Player): FablePlayer => {
+export const initializeFablePlayer = (player: Player): FablePlayer => {
   const maxStamina = getMaxStamina(player.lvl);
   return {
     ...player,

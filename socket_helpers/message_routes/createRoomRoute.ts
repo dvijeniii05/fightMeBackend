@@ -1,7 +1,9 @@
 import { selectHero } from "../../drizzle/queries/hero";
+import { isValidSkillLoadout } from "../../constants/skills";
 import { calculateStatsHelper } from "../../helpers/calculateStatsHelper";
+import { sendFablePvpSnapshot } from "../../helpers/fablePvpCoordinator";
 import type { RoomType } from "../../types/roomType";
-import { fightRoomsCache, userRoomsCache } from "../socketCache";
+import { fightRoomsCache, userRoomsCache, userSockets } from "../socketCache";
 import { topic } from "../socketTopics";
 
 export const createRoomRoute = async (
@@ -20,6 +22,12 @@ export const createRoomRoute = async (
   // Create a rom in rooms.MAP object
 
   try {
+    if (
+      ws.data.heroId !== parsedMessage.heroId ||
+      userSockets.get(parsedMessage.heroId) !== ws
+    )
+      return;
+    if (sendFablePvpSnapshot(ws, parsedMessage.heroId)) return;
     const hero = await selectHero(parsedMessage.heroId);
     console.log("Hero", hero);
     if (hero) {
@@ -59,6 +67,14 @@ export const createRoomRoute = async (
             shardsB: hero.shardsB ?? 0,
             shardsC: hero.shardsC ?? 0,
             items: hero.items ?? [],
+            skillLoadout: isValidSkillLoadout(
+              hero.skillLoadout,
+              hero.lvl,
+              hero.criticalStrikes,
+            )
+              ? hero.skillLoadout
+              : undefined,
+            criticalStrikes: hero.criticalStrikes,
           },
         ],
         isPvp: true,

@@ -8,6 +8,7 @@ import type {
   SkillId,
   WoundZone,
 } from "./fableProtocol";
+import type { FablePvpPhase, FablePvpStrikeResult } from "./fablePvpProtocol";
 
 export type Player = {
   id: string;
@@ -150,6 +151,40 @@ export type FableRoomType = Omit<RoomType, "isPvp" | "players" | "rounds"> & {
   isPvp: false;
   players: [FablePlayer, FablePlayer];
   rounds: FableRound[];
+};
+
+export type FablePvpStrike = NonNullable<FableExchange["strike"]>;
+export type FablePvpDefense = NonNullable<FableExchange["defense"]>;
+
+// One fighter's sealed strike against the other, faced once the defender braces.
+export type FablePvpDuel = {
+  attackerId: string;
+  defenderId: string;
+  strike: FablePvpStrike | null;
+  bracedAtMs: number | null;
+  defense: FablePvpDefense | null;
+  defenseDeadlineAtMs: number | null;
+  result: FablePvpStrikeResult | null;
+};
+
+export type FablePvpRound = {
+  roundNumber: number;
+  phase: FablePvpPhase;
+  planDeadlineAtMs: number;
+  braceDeadlineAtMs: number | null;
+  // duels[i] is the strike of players[i].
+  duels: [FablePvpDuel, FablePvpDuel];
+  results: FablePvpStrikeResult[];
+};
+
+export type FablePvpRoomType = Omit<
+  RoomType,
+  "isPvp" | "players" | "rounds"
+> & {
+  combatVersion: "fable_v2";
+  isPvp: true;
+  players: [FablePlayer, FablePlayer];
+  rounds: FablePvpRound[];
 };
 
 export type UserRoomType = {

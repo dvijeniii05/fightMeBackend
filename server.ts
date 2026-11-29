@@ -8,6 +8,7 @@ import {
   userSockets,
 } from "./socket_helpers/socketCache";
 import { sendFableReconnectSnapshot } from "./helpers/sendFableReconnectSnapshot";
+import { sendFablePvpSnapshot } from "./helpers/fablePvpCoordinator";
 import { topic } from "./socket_helpers/socketTopics";
 import { messageRouter } from "./socket_helpers/socketRouter";
 import { getHero } from "./rest_routes/getHero";
@@ -189,7 +190,8 @@ const newServer = Bun.serve({
           previousSocket.close(4001, "Connection replaced");
         }
         console.log(`Hero with ${heroId} is connected`);
-        sendFableReconnectSnapshot(ws, heroId);
+        sendFableReconnectSnapshot(ws, heroId) ||
+          sendFablePvpSnapshot(ws, heroId);
         // MOVE THIS back to its own route and rework it!!!
         //Adding hero to an activeHeroes pull in socket cache
       }
