@@ -16,7 +16,16 @@ import {
   commitFablePvpDefense,
   commitFablePvpPlan,
 } from "../helpers/fablePvpCoordinator";
-import { fableFightRoomsCache, userSockets } from "./socketCache";
+import {
+  chooseFablePress,
+  commitFablePressDefense,
+  commitFablePressStrike,
+} from "../helpers/fablePressCoordinator";
+import {
+  fableFightRoomsCache,
+  fablePressRoomsCache,
+  userSockets,
+} from "./socketCache";
 
 export const messageRouter = async (
   server: Bun.Server,
@@ -68,9 +77,15 @@ export const messageRouter = async (
     case "currentHp":
       return currentHpRoute(ws, rest);
     case "commitStrike":
-      return commitStrikeRoute(server, ws, rest);
+      return fablePressRoomsCache.has(rest.roomId)
+        ? commitFablePressStrike(server, ws, rest)
+        : commitStrikeRoute(server, ws, rest);
     case "commitDefense":
-      return commitDefenseRoute(server, ws, rest);
+      return fablePressRoomsCache.has(rest.roomId)
+        ? commitFablePressDefense(server, ws, rest)
+        : commitDefenseRoute(server, ws, rest);
+    case "pressChoice":
+      return chooseFablePress(server, ws, rest);
     case "pvpCommitPlan":
       return commitFablePvpPlan(server, ws, rest);
     case "pvpBrace":

@@ -2,8 +2,15 @@ import { selectHero } from "../../drizzle/queries/hero";
 import { isValidSkillLoadout } from "../../constants/skills";
 import { calculateStatsHelper } from "../../helpers/calculateStatsHelper";
 import { sendFablePvpSnapshot } from "../../helpers/fablePvpCoordinator";
+import { sendFableReconnectSnapshot } from "../../helpers/sendFableReconnectSnapshot";
+import type { PvpMode } from "../../types/fablePressProtocol";
 import type { RoomType } from "../../types/roomType";
-import { fightRoomsCache, userRoomsCache, userSockets } from "../socketCache";
+import {
+  fablePressRoomsCache,
+  fightRoomsCache,
+  userRoomsCache,
+  userSockets,
+} from "../socketCache";
 import { topic } from "../socketTopics";
 
 export const createRoomRoute = async (
@@ -14,6 +21,7 @@ export const createRoomRoute = async (
   parsedMessage: {
     heroId: string;
     roomId: string;
+    pvpMode?: PvpMode;
   },
 ) => {
   console.log("CREATING_ROOM");
@@ -28,6 +36,13 @@ export const createRoomRoute = async (
     )
       return;
     if (sendFablePvpSnapshot(ws, parsedMessage.heroId)) return;
+    const existingRoomId = userRoomsCache.get(parsedMessage.heroId)?.id;
+    if (
+      existingRoomId &&
+      fablePressRoomsCache.has(existingRoomId) &&
+      sendFableReconnectSnapshot(ws, parsedMessage.heroId)
+    )
+      return;
     const hero = await selectHero(parsedMessage.heroId);
     console.log("Hero", hero);
     if (hero) {
@@ -78,6 +93,7 @@ export const createRoomRoute = async (
           },
         ],
         isPvp: true,
+        pvpMode: parsedMessage.pvpMode === "press" ? "press" : "brace",
         rounds: [],
       };
 

@@ -1,5 +1,6 @@
 import type { ActiveHeroesType } from "../types/activeHeroesType";
 import type {
+  FablePressRoomType,
   FablePvpRoomType,
   FableRoomType,
   RoomType,
@@ -25,6 +26,8 @@ export const fableFightRoomsCache = new Map<string, FableRoomType>();
 
 // Brace PvP rooms stay apart so PvE coordinator code never sees them.
 export const fablePvpRoomsCache = new Map<string, FablePvpRoomType>();
+
+export const fablePressRoomsCache = new Map<string, FablePressRoomType>();
 
 {
   /*

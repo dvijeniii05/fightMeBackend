@@ -39,6 +39,7 @@ import type {
 } from "../types/fablePvpProtocol";
 import type {
   FablePlayer,
+  FablePressRoomType,
   FablePvpDefense,
   FablePvpDuel,
   FablePvpRoomType,
@@ -88,7 +89,9 @@ const clearRoomTimers = (roomId: string) => {
 const roundKey = (room: FablePvpRoomType, round: FablePvpRound, step: string) =>
   `${room.id}:${round.roundNumber}:${step}`;
 
-const toRoomSnapshot = (room: FablePvpRoomType): RoomType => ({
+const toRoomSnapshot = (
+  room: FablePvpRoomType | FablePressRoomType,
+): RoomType => ({
   ...room,
   rounds: [],
 });
@@ -104,7 +107,7 @@ const vitals = (room: FablePvpRoomType) => ({
 const sendTo = (heroId: string, message: unknown) =>
   userSockets.get(heroId)?.send(JSON.stringify(message));
 
-const publish = (server: Bun.Server, room: FablePvpRoomType, message: unknown) =>
+const publish = (server: Bun.Server, room: { id: string }, message: unknown) =>
   server.publish(room.id, JSON.stringify(message));
 
 const currentRound = (room: FablePvpRoomType) =>
@@ -541,7 +544,12 @@ const completeRoundIfDone = (
   setTimer(roundKey(room, round, "advance"), Date.now() + PVP_ROUND_PAUSE_MS, () => {
     if (!isLive(room) || room.currentRound !== round.roundNumber) return;
     if (room.players.some(player => player.hp <= 0)) {
-      void finalizeFablePvpMatch(server, room).catch(error =>
+      void finalizeFableDuel(
+        server,
+        room,
+        heroId => countLandedCrits(room, heroId),
+        () => fablePvpRoomsCache.delete(room.id),
+      ).catch(error =>
         console.error(`[fable-pvp] Failed to finalize room ${room.id}`, error),
       );
       return;
@@ -563,9 +571,12 @@ const countLandedCrits = (room: FablePvpRoomType, heroId: string) =>
     0,
   );
 
-const finalizeFablePvpMatch = async (
+// Shared by Brace and Press/Recover rooms: persists HP, crits, and winner rewards once.
+export const finalizeFableDuel = async (
   server: Bun.Server,
-  room: FablePvpRoomType,
+  room: FablePvpRoomType | FablePressRoomType,
+  countCrits: (heroId: string) => number,
+  removeRoom: () => void,
 ) => {
   room.status = "finished";
   clearRoomTimers(room.id);
@@ -578,10 +589,7 @@ const finalizeFablePvpMatch = async (
   try {
     for (const player of room.players) {
       await updateHeroCurrHp({ heroId: player.id, currHp: player.hp });
-      await incrementHeroCriticalStrikes(
-        player.id,
-        countLandedCrits(room, player.id),
-      );
+      await incrementHeroCriticalStrikes(player.id, countCrits(player.id));
       const activeHero = activeHeroesCache.get(player.id);
       if (activeHero) {
         activeHero.currHp = player.hp;
@@ -629,7 +637,7 @@ const finalizeFablePvpMatch = async (
         userRoomsCache.delete(player.id);
       }
     }
-    fablePvpRoomsCache.delete(room.id);
+    removeRoom();
   }
 };
 

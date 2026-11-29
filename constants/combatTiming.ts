@@ -17,3 +17,5 @@ export const PVP_BRACE_WINDOW_MS = 10_000;
 export const PVP_ROUND_PAUSE_MS = 4000;
 // A defense cannot reach the server sooner than braceAt + (windup - offset).
 export const PVP_TIMING_SLACK_MS = 50;
+// Press/Recover PvP: time after a clean hit's impact to choose Press.
+export const PRESS_CHOICE_WINDOW_MS = 2500;

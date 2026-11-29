@@ -2,6 +2,7 @@ import { selectHero } from "../../drizzle/queries/hero";
 import { isValidSkillLoadout } from "../../constants/skills";
 import { calculateStatsHelper } from "../../helpers/calculateStatsHelper";
 import { startFablePvpRoom } from "../../helpers/fablePvpCoordinator";
+import { startFablePressRoom } from "../../helpers/fablePressCoordinator";
 import { fightRoomsCache, userRoomsCache, userSockets } from "../socketCache";
 import { topic } from "../socketTopics";
 
@@ -82,9 +83,13 @@ export const joinRoomRoute = async (
       criticalStrikes: hero.criticalStrikes,
     });
 
-    // Joined duels leave the legacy cache and run on Fable Brace PvP.
+    // Joined duels leave the legacy cache and run the creator's chosen Fable PvP mode.
     fightRoomsCache.delete(selectedRoom.id);
-    startFablePvpRoom(server, selectedRoom);
+    if (selectedRoom.pvpMode === "press") {
+      startFablePressRoom(server, selectedRoom);
+    } else {
+      startFablePvpRoom(server, selectedRoom);
+    }
 
     server.publish(
       topic.activeFightRooms,
