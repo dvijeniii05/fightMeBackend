@@ -35,6 +35,11 @@ export type ResolveStrikeProps = {
   skillId: SkillId;
   defense: StrikeDefense;
   outcomes?: StrikeOutcomes;
+  modifiers?: {
+    outgoingDamageMult: number;
+    incomingDamageMult: number;
+    basicBlockReduction: number;
+  };
 };
 
 export type ResolveStrikeResult = {
@@ -56,6 +61,7 @@ export const resolveStrike = ({
   skillId,
   defense,
   outcomes,
+  modifiers,
 }: ResolveStrikeProps): ResolveStrikeResult => {
   const skill = COMBAT_SKILLS[skillId];
   const skillCritChance =
@@ -83,6 +89,7 @@ export const resolveStrike = ({
       ? incomingDamageHelper({
           blockTier: defense.blockTier,
           potentialIncomingDamage: potentialDamage,
+          basicBlockReduction: modifiers?.basicBlockReduction,
         })
       : incomingDamageHelper({
           ...defense,
@@ -91,7 +98,10 @@ export const resolveStrike = ({
         });
 
   const skillDamage = Math.round(
-    incomingDamage.damage * skill.damageMultiplier,
+    incomingDamage.damage *
+      skill.damageMultiplier *
+      (modifiers?.outgoingDamageMult ?? 1) *
+      (modifiers?.incomingDamageMult ?? 1),
   );
   const consumedBuff = attacker.nextStrikeBuff
     ? { ...attacker.nextStrikeBuff }

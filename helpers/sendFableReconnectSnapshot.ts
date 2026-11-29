@@ -1,4 +1,5 @@
 import { WINDUP_MS } from "../constants/combatTiming";
+import { buildFableStatus } from "./fableWounds";
 import {
   fableFightRoomsCache,
   userRoomsCache,
@@ -72,6 +73,7 @@ export const sendFableReconnectSnapshot = (
     stamina: Object.fromEntries(
       room.players.map(candidate => [candidate.id, candidate.stamina]),
     ),
+    status: buildFableStatus(room),
     parryBuffActive: player.nextStrikeBuff !== undefined,
     attackDeadlineAtMs: exchange.deadlines.attackAtMs,
     impactAtMs: exchange.strike

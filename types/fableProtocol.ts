@@ -10,6 +10,34 @@ export type SkillId =
   | "hidden"
   | "perfect";
 export type BlockTier = "perfect" | "basic" | "none";
+export type WoundZone = "head" | "rightHand" | "leftHand" | "body";
+export type StatusEffectType = "parry_buff" | "mark" | "wound" | "block_denied";
+export type StatusEffectEnd =
+  | "next_strike"
+  | "parry_or_wound"
+  | "fight_end"
+  | "next_defense";
+
+export type FighterStatusEffect = {
+  // Stable per fighter: "parry_buff", "mark:head", "wound:head", "block_denied".
+  id: string;
+  type: StatusEffectType;
+  kind: "buff" | "debuff";
+  zone: WoundZone | null;
+  // parry_buff: damage multiplier; mark: clean hits so far; wound: signed percent; block_denied: defenses.
+  value: number;
+  // mark: hits needed for a wound; otherwise null.
+  max: number | null;
+  endsOn: StatusEffectEnd;
+  appliedBy: string | null;
+};
+
+export type FighterStatus = {
+  effects: FighterStatusEffect[];
+  wounds: number;
+  maxWounds: number;
+};
+
 export type FableForfeitReason = "attack_timeout";
 export type ExchangeState = "awaiting_attack" | "awaiting_block" | "resolved";
 export type ExchangeIndex = 0 | 1;
@@ -87,6 +115,7 @@ export type FableExchangeSnapshotMessage = FableExchangeMessageBase & {
   } | null;
   hp: Record<string, number>;
   stamina: Record<string, number>;
+  status: Record<string, FighterStatus>;
   parryBuffActive: boolean;
   attackDeadlineAtMs: number | null;
   impactAtMs: number | null;
@@ -114,6 +143,7 @@ export type FableExchangeResolvedPayload = {
   damage: number;
   hp: Record<string, number>;
   stamina: Record<string, number>;
+  status: Record<string, FighterStatus>;
   forfeitReason?: FableForfeitReason;
   parryBuff?: { playerId: string };
 };
@@ -202,6 +232,25 @@ export type FableProtocolExamples = [
     defense: null;
     hp: { "hero-1": 1000; "hero-2": 1000 };
     stamina: { "hero-1": 70; "hero-2": 100 };
+    status: {
+      "hero-1": { effects: []; wounds: 0; maxWounds: 2 };
+      "hero-2": {
+        effects: [
+          {
+            id: "mark:head";
+            type: "mark";
+            kind: "debuff";
+            zone: "head";
+            value: 1;
+            max: 2;
+            endsOn: "parry_or_wound";
+            appliedBy: "hero-1";
+          },
+        ];
+        wounds: 0;
+        maxWounds: 2;
+      };
+    };
     parryBuffActive: false;
     attackDeadlineAtMs: null;
     impactAtMs: 1900;
@@ -235,6 +284,25 @@ export type FableProtocolExamples = [
     damage: 0;
     hp: { "hero-1": 1000; "hero-2": 1000 };
     stamina: { "hero-1": 70; "hero-2": 100 };
+    status: {
+      "hero-1": { effects: []; wounds: 0; maxWounds: 2 };
+      "hero-2": {
+        effects: [
+          {
+            id: "parry_buff";
+            type: "parry_buff";
+            kind: "buff";
+            zone: null;
+            value: 1.25;
+            max: null;
+            endsOn: "next_strike";
+            appliedBy: "hero-2";
+          },
+        ];
+        wounds: 0;
+        maxWounds: 2;
+      };
+    };
     parryBuff: { playerId: "hero-2" };
   }>,
   ProtocolExample<{

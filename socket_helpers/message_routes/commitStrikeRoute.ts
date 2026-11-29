@@ -6,6 +6,7 @@ import {
   isFablePveCoordinatorRunning,
   resolveFableBotDefense,
 } from "../../helpers/fablePveCoordinator";
+import { getFableSkillCost } from "../../helpers/fableWounds";
 import { scheduleFableDefenseDeadline } from "../../helpers/resolveFableExchange";
 import type {
   FableCommitStrikeMessage,
@@ -117,7 +118,8 @@ export const commitStrikeRoute = (
     return;
   }
 
-  if (attacker.stamina < skill.cost) {
+  const skillCost = getFableSkillCost(skill, attacker);
+  if (attacker.stamina < skillCost) {
     rejectCommit(ws, parsedMessage, "insufficient_stamina");
     return;
   }
@@ -131,7 +133,7 @@ export const commitStrikeRoute = (
     : null;
 
   clearFableAttackDeadline(room.id, round.roundNumber, exchange.exchangeIndex);
-  attacker.stamina -= skill.cost;
+  attacker.stamina -= skillCost;
   delete attacker.nextStrikeBuff;
   exchange.strike = {
     skillId: skill.id,

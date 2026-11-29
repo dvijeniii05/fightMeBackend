@@ -17,6 +17,11 @@ import type {
   FableRound,
 } from "../types/roomType";
 import { resolveStrike } from "./resolveStrike";
+import {
+  applyFableWoundOutcome,
+  buildFableStatus,
+  getWoundStrikeModifiers,
+} from "./fableWounds";
 
 type CommittedDefense = NonNullable<FableExchange["defense"]>;
 type ExchangeResolvedHandler = (
@@ -127,6 +132,7 @@ export const resolveFableExchange = ({
     },
     skillId: exchange.strike.skillId,
     defense: { blockTier },
+    modifiers: getWoundStrikeModifiers(attacker, defender),
   });
 
   defender.hp = strikeResult.resultingHp;
@@ -141,6 +147,12 @@ export const resolveFableExchange = ({
   if (blockTier === "perfect") {
     defender.nextStrikeBuff = { damageMult: PARRY_BUFF_MULT };
   }
+  applyFableWoundOutcome(
+    defender,
+    exchange.strike.direction,
+    blockTier,
+    strikeResult.isEvade,
+  );
 
   const resolution: FableExchangeResolvedPayload = {
     exchangeIndex: exchange.exchangeIndex,
@@ -155,6 +167,7 @@ export const resolveFableExchange = ({
     stamina: Object.fromEntries(
       room.players.map(player => [player.id, player.stamina]),
     ),
+    status: buildFableStatus(room),
     ...(blockTier === "perfect"
       ? { parryBuff: { playerId: defender.id } }
       : {}),

@@ -30,6 +30,7 @@ import type {
   FableRound,
 } from "../types/roomType";
 import { getMatchResults } from "./getMatchResults";
+import { buildFableStatus } from "./fableWounds";
 import { initializeFablePveRound } from "./initializeFablePveRoom";
 import {
   clearFableDefenseDeadline,
@@ -130,6 +131,7 @@ const publishForfeit = (
     stamina: Object.fromEntries(
       room.players.map(player => [player.id, player.stamina]),
     ),
+    status: buildFableStatus(room),
     forfeitReason: "attack_timeout",
   };
 

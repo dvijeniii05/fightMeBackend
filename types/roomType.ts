@@ -6,6 +6,7 @@ import type {
   FableExchangeResolvedPayload,
   FightDirection,
   SkillId,
+  WoundZone,
 } from "./fableProtocol";
 
 export type Player = {
@@ -107,6 +108,9 @@ export type FablePlayer = Omit<Player, "skillLoadout"> & {
     damageMult: number;
   };
   blockDisabled?: boolean;
+  // Zones with one clean hit, and zones wounded for the rest of the fight.
+  marks?: WoundZone[];
+  wounds?: WoundZone[];
 };
 
 export type FableExchange = {

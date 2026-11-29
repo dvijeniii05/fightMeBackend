@@ -16,6 +16,7 @@ interface LegacyProps {
 interface TierProps {
   blockTier: BlockTier;
   potentialIncomingDamage: number;
+  basicBlockReduction?: number;
 }
 
 type Props = LegacyProps | TierProps;
@@ -34,11 +35,10 @@ export const incomingDamageHelper = (props: Props) => {
     }
 
     if (props.blockTier === "basic") {
+      const reduction = props.basicBlockReduction ?? BASIC_BLOCK_REDUCTION;
       return {
-        damage: Math.round(
-          props.potentialIncomingDamage * (1 - BASIC_BLOCK_REDUCTION),
-        ),
-        block: `${Math.round(BASIC_BLOCK_REDUCTION * 100)}%`,
+        damage: Math.round(props.potentialIncomingDamage * (1 - reduction)),
+        block: `${Math.round(reduction * 100)}%`,
         isBlocked: true,
       };
     }
