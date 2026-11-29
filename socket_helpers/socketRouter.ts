@@ -7,9 +7,6 @@ import { joinRoomRoute } from "./message_routes/joinRoomRoute";
 import { reconnectRoomRoute } from "./message_routes/reconnectRoomRoute";
 import { commitDefenseRoute } from "./message_routes/commitDefenseRoute";
 import { commitStrikeRoute } from "./message_routes/commitStrikeRoute";
-import { submitAttackRoute } from "./message_routes/submitAttackRoute";
-import { submitBlockRoute } from "./message_routes/submitBlockRoute";
-import { submitRoundRoute } from "./message_routes/submitRoundRoute";
 import {
   cancelPreparedFablePveRoom,
   readyFablePveRoom,
@@ -66,12 +63,6 @@ export const messageRouter = async (
       return reconnectRoomRoute(server, ws, rest);
     case "activeFightRooms":
       return activeFightRoomsRoute(ws);
-    case "submitRound":
-      return await submitRoundRoute(server, ws, rest);
-    case "submitAttack":
-      return submitAttackRoute(server, ws, rest);
-    case "submitBlock":
-      return await submitBlockRoute(server, ws, rest);
     case "activeHeroes":
       return activeHeroesRoute(server, ws, rest);
     case "currentHp":
