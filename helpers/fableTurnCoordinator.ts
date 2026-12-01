@@ -1,16 +1,17 @@
 import {
   ATTACK_PICK_DEADLINE_MS,
   DEFENSE_COMMIT_DEADLINE_MS,
+  DUEL_COUNTDOWN_MS,
+  DUEL_PREPARATION_MS,
   INTER_ROUND_PAUSE_MS,
   MIN_RESULT_DISPLAY_MS,
-  PRESS_CHOICE_WINDOW_MS,
   PVP_TIMING_SLACK_MS,
   WINDUP_MS,
 } from "../constants/combatTiming";
 import { COMBAT_SKILLS, isSkillId } from "../constants/skills";
 import {
   activeHeroesCache,
-  fablePressRoomsCache,
+  fableTurnRoomsCache,
   userRoomsCache,
   userSockets,
 } from "../socket_helpers/socketCache";
@@ -30,14 +31,11 @@ import type {
   FightDirection,
   StrikeCommitRejectionReason,
 } from "../types/fableProtocol";
-import type {
-  FablePressChoiceMessage,
-  FablePressOfferedMessage,
-} from "../types/fablePressProtocol";
+import type { DuelCountdownMessage } from "../types/fableDuelProtocol";
 import type {
   FableExchange,
-  FablePressRoomType,
   FableRound,
+  FableTurnRoomType,
   RoomType,
 } from "../types/roomType";
 import { finalizeFableDuel } from "./fablePvpCoordinator";
@@ -80,7 +78,7 @@ const clearRoomTimers = (roomId: string) => {
   }
 };
 
-const stepKey = (room: FablePressRoomType, round: FableRound, step: string) =>
+const stepKey = (room: FableTurnRoomType, round: FableRound, step: string) =>
   `${room.id}:${round.roundNumber}:${step}`;
 
 const send = (heroId: string, message: unknown) =>
@@ -88,19 +86,25 @@ const send = (heroId: string, message: unknown) =>
 
 const publish = (
   server: Bun.Server,
-  room: FablePressRoomType,
+  room: FableTurnRoomType,
   message: unknown,
 ) => server.publish(room.id, JSON.stringify(message));
 
+const publishRoomUpdate = (server: Bun.Server, room: FableTurnRoomType) =>
+  publish(server, room, {
+    type: "personal_room_update",
+    data: { ...room, rounds: [] },
+  });
+
 const isLive = (
-  room: FablePressRoomType | undefined,
-): room is FablePressRoomType =>
+  room: FableTurnRoomType | undefined,
+): room is FableTurnRoomType =>
   !!room && room.status === "active" && !room.matchResult;
 
-const currentRound = (room: FablePressRoomType) =>
+const currentRound = (room: FableTurnRoomType) =>
   room.rounds.find(round => round.roundNumber === room.currentRound);
 
-const vitals = (room: FablePressRoomType) => ({
+const vitals = (room: FableTurnRoomType) => ({
   hp: Object.fromEntries(room.players.map(player => [player.id, player.hp])),
   stamina: Object.fromEntries(
     room.players.map(player => [player.id, player.stamina]),
@@ -128,10 +132,10 @@ const createExchange = (
   resolution: null,
 });
 
-// Turn N belongs to players[(N - 1) % 2]; the creator opens.
+// Turn N belongs to players[(N - 1) % 2]; the creator opens. Exchange 1 stays unused.
 const beginTurn = (
   server: Bun.Server,
-  room: FablePressRoomType,
+  room: FableTurnRoomType,
   turnNumber: number,
 ) => {
   const attacker = room.players[(turnNumber - 1) % 2];
@@ -147,10 +151,9 @@ const beginTurn = (
     results: [],
   };
   room.currentRound = turnNumber;
-  room.pressOffer = null;
   room.rounds.push(round);
   setTimer(stepKey(room, round, "attack"), attackAtMs, () =>
-    forfeitOpener(server, room.id, turnNumber),
+    forfeitTurn(server, room.id, turnNumber),
   );
 
   const started: FableExchangeStartedMessage = {
@@ -163,41 +166,81 @@ const beginTurn = (
   publish(server, room, started);
 };
 
-export const startFablePressRoom = (
-  server: Bun.Server,
-  legacyRoom: RoomType,
-  startedAtMs = Date.now(),
-) => {
+const preparationKey = (roomId: string) => `${roomId}:0:prepare`;
+
+// Both clients show the versus intro; the duel waits for both scenes, then counts down.
+export const startFableTurnRoom = (server: Bun.Server, legacyRoom: RoomType) => {
   if (legacyRoom.players.length !== 2) {
-    throw new Error("Press/Recover rooms require exactly two players");
+    throw new Error("Turn duels require exactly two players");
   }
   const [first, second] = legacyRoom.players;
-  const room: FablePressRoomType = {
+  const room: FableTurnRoomType = {
     ...legacyRoom,
     combatVersion: "fable_v2",
     isPvp: true,
-    pvpMode: "press",
-    pressOffer: null,
-    status: "active",
-    startTime: startedAtMs,
+    pvpMode: "turns",
+    joinPending: false,
+    readyIds: [],
+    status: "waiting",
     currentRound: 0,
     players: [initializeFablePlayer(first), initializeFablePlayer(second)],
     rounds: [],
   };
 
-  fablePressRoomsCache.set(room.id, room);
+  fableTurnRoomsCache.set(room.id, room);
   for (const player of room.players) {
     userRoomsCache.set(player.id, { id: room.id, isPvp: true });
     userSockets.get(player.id)?.subscribe(room.id);
     const activeHero = activeHeroesCache.get(player.id);
     if (activeHero) activeHero.status = "busy";
   }
-  publish(server, room, {
-    type: "personal_room_update",
-    data: { ...room, rounds: [] },
-  });
-  beginTurn(server, room, 1);
+  publishRoomUpdate(server, room);
+  setTimer(preparationKey(room.id), Date.now() + DUEL_PREPARATION_MS, () =>
+    activateTurnRoom(server, room.id),
+  );
   return room;
+};
+
+export const readyFableTurnRoom = (
+  server: Bun.Server,
+  ws: FightSocket,
+  roomId: string,
+) => {
+  const room = fableTurnRoomsCache.get(roomId);
+  const heroId = ws.data.heroId;
+  if (
+    !room ||
+    room.status !== "waiting" ||
+    !heroId ||
+    !ownsSocket(ws, heroId) ||
+    !room.players.some(player => player.id === heroId)
+  ) {
+    return false;
+  }
+  if (!room.readyIds.includes(heroId)) room.readyIds.push(heroId);
+  if (room.players.every(player => room.readyIds.includes(player.id))) {
+    activateTurnRoom(server, room.id);
+  }
+  return true;
+};
+
+const activateTurnRoom = (server: Bun.Server, roomId: string) => {
+  const room = fableTurnRoomsCache.get(roomId);
+  if (!room || room.status !== "waiting") return;
+  clearTimer(preparationKey(roomId));
+  const startAtMs = Date.now() + DUEL_COUNTDOWN_MS;
+  room.status = "active";
+  room.startTime = startAtMs;
+  publishRoomUpdate(server, room);
+  const countdown: DuelCountdownMessage = {
+    type: "duelCountdown",
+    roomId,
+    windowMs: DUEL_COUNTDOWN_MS,
+  };
+  publish(server, room, countdown);
+  setTimer(`${roomId}:0:start`, startAtMs, () => {
+    if (isLive(room) && room.currentRound === 0) beginTurn(server, room, 1);
+  });
 };
 
 const rejectStrike = (
@@ -230,64 +273,12 @@ const rejectDefense = (
   ws.send(JSON.stringify(message));
 };
 
-// Starts a committed swing: exchange 1 announces itself before the attacker's acceptance.
-const startSwing = (
-  server: Bun.Server,
-  room: FablePressRoomType,
-  round: FableRound,
-  exchange: FableExchange,
-) => {
-  const strike = exchange.strike;
-  const attacker = room.players.find(player => player.id === exchange.attackerId);
-  if (!strike || !attacker) return;
-
-  exchange.state = "awaiting_block";
-  exchange.deadlines.attackAtMs = null;
-  exchange.deadlines.blockAtMs = strike.committedAtMs + DEFENSE_COMMIT_DEADLINE_MS;
-  setTimer(
-    stepKey(room, round, `defense:${exchange.exchangeIndex}`),
-    exchange.deadlines.blockAtMs,
-    () => resolveSwing(server, room, round, exchange, null),
-  );
-
-  if (exchange.exchangeIndex === 1) {
-    const started: FableExchangeStartedMessage = {
-      type: "exchangeStarted",
-      roomId: room.id,
-      roundNumber: round.roundNumber,
-      exchangeIndex: 1,
-      attackerId: exchange.attackerId,
-    };
-    publish(server, room, started);
-  }
-
-  const committed: FableStrikeCommittedMessage = {
-    type: "strikeCommitted",
-    roomId: room.id,
-    roundNumber: round.roundNumber,
-    exchangeIndex: exchange.exchangeIndex,
-    skillId: strike.skillId,
-    direction: strike.direction,
-    stamina: attacker.stamina,
-  };
-  send(exchange.attackerId, committed);
-
-  const incoming: FableIncomingStrikeMessage = {
-    type: "incomingStrike",
-    roomId: room.id,
-    roundNumber: round.roundNumber,
-    exchangeIndex: exchange.exchangeIndex,
-    direction: strike.direction,
-  };
-  send(exchange.defenderId, incoming);
-};
-
-export const commitFablePressStrike = (
+export const commitFableTurnStrike = (
   server: Bun.Server,
   ws: FightSocket,
   payload: Payload<FableCommitStrikeMessage>,
 ) => {
-  const room = fablePressRoomsCache.get(payload.roomId);
+  const room = fableTurnRoomsCache.get(payload.roomId);
   if (!isLive(room)) return rejectStrike(ws, payload, "invalid_room");
   if (!ownsSocket(ws, payload.heroId)) {
     return rejectStrike(ws, payload, "identity_mismatch");
@@ -298,8 +289,7 @@ export const commitFablePressStrike = (
     !round ||
     !exchange ||
     round.roundNumber !== payload.roundNumber ||
-    payload.exchangeIndex !== 0 ||
-    round.activeExchangeIndex !== 0
+    payload.exchangeIndex !== 0
   ) {
     return rejectStrike(ws, payload, "stale_exchange");
   }
@@ -330,7 +320,7 @@ export const commitFablePressStrike = (
 
   clearTimer(stepKey(room, round, "attack"));
   attacker.stamina -= skillCost;
-  exchange.strike = {
+  const strike = {
     skillId: skill.id,
     direction: payload.direction,
     committedAtMs: Date.now(),
@@ -342,26 +332,52 @@ export const commitFablePressStrike = (
       : null,
   };
   delete attacker.nextStrikeBuff;
-  startSwing(server, room, round, exchange);
+  exchange.strike = strike;
+  exchange.state = "awaiting_block";
+  exchange.deadlines.attackAtMs = null;
+  exchange.deadlines.blockAtMs = strike.committedAtMs + DEFENSE_COMMIT_DEADLINE_MS;
+  setTimer(stepKey(room, round, "defense"), exchange.deadlines.blockAtMs, () =>
+    resolveStrike(server, room, round, exchange, null),
+  );
+
+  const committed: FableStrikeCommittedMessage = {
+    type: "strikeCommitted",
+    roomId: room.id,
+    roundNumber: round.roundNumber,
+    exchangeIndex: 0,
+    skillId: strike.skillId,
+    direction: strike.direction,
+    stamina: attacker.stamina,
+  };
+  send(exchange.attackerId, committed);
+
+  const incoming: FableIncomingStrikeMessage = {
+    type: "incomingStrike",
+    roomId: room.id,
+    roundNumber: round.roundNumber,
+    exchangeIndex: 0,
+    direction: strike.direction,
+  };
+  send(exchange.defenderId, incoming);
 };
 
-export const commitFablePressDefense = (
+export const commitFableTurnDefense = (
   server: Bun.Server,
   ws: FightSocket,
   payload: Payload<FableCommitDefenseMessage>,
 ) => {
-  const room = fablePressRoomsCache.get(payload.roomId);
+  const room = fableTurnRoomsCache.get(payload.roomId);
   if (!isLive(room)) return rejectDefense(ws, payload, "invalid_room");
   if (!ownsSocket(ws, payload.heroId)) {
     return rejectDefense(ws, payload, "identity_mismatch");
   }
   const round = currentRound(room);
-  const exchange = round?.exchanges[payload.exchangeIndex];
+  const exchange = round?.exchanges[0];
   if (
     !round ||
     !exchange ||
     round.roundNumber !== payload.roundNumber ||
-    round.activeExchangeIndex !== payload.exchangeIndex
+    payload.exchangeIndex !== 0
   ) {
     return rejectDefense(ws, payload, "stale_exchange");
   }
@@ -397,7 +413,7 @@ export const commitFablePressDefense = (
   const forceMiss =
     elapsedSinceCommitMs + PVP_TIMING_SLACK_MS < WINDUP_MS - payload.blockOffsetMs;
 
-  resolveSwing(
+  resolveStrike(
     server,
     room,
     round,
@@ -413,7 +429,7 @@ export const commitFablePressDefense = (
 
 const recordResolution = (
   server: Bun.Server,
-  room: FablePressRoomType,
+  room: FableTurnRoomType,
   round: FableRound,
   exchange: FableExchange,
   resolution: FableExchangeResolvedPayload,
@@ -433,9 +449,9 @@ const recordResolution = (
   publish(server, room, message);
 };
 
-const resolveSwing = (
+const resolveStrike = (
   server: Bun.Server,
-  room: FablePressRoomType,
+  room: FableTurnRoomType,
   round: FableRound,
   exchange: FableExchange,
   defense: Defense | null,
@@ -453,7 +469,7 @@ const resolveSwing = (
   const defender = room.players.find(player => player.id === exchange.defenderId);
   if (!attacker || !defender) return;
 
-  clearTimer(stepKey(room, round, `defense:${exchange.exchangeIndex}`));
+  clearTimer(stepKey(room, round, "defense"));
   exchange.defense = defense;
   const outcome = applyFableStrike({
     room,
@@ -463,98 +479,15 @@ const resolveSwing = (
     defense,
     forceMiss,
   });
-  const resolution: FableExchangeResolvedPayload = {
-    exchangeIndex: exchange.exchangeIndex,
-    ...outcome,
-  };
-  recordResolution(server, room, round, exchange, resolution);
-
-  const impactAtMs = exchange.strike.committedAtMs + WINDUP_MS;
-  const cleanHit =
-    resolution.blockTier === "none" &&
-    !resolution.isEvade &&
-    resolution.damage > 0;
-  if (exchange.exchangeIndex === 0 && cleanHit && defender.hp > 0) {
-    offerPress(server, room, round, impactAtMs);
-    return;
-  }
-  endTurn(server, room, round, impactAtMs);
-};
-
-const offerPress = (
-  server: Bun.Server,
-  room: FablePressRoomType,
-  round: FableRound,
-  impactAtMs: number,
-) => {
-  const deadlineAtMs = Math.max(impactAtMs, Date.now()) + PRESS_CHOICE_WINDOW_MS;
-  room.pressOffer = { roundNumber: round.roundNumber, deadlineAtMs };
-  setTimer(stepKey(room, round, "press"), deadlineAtMs, () => {
-    if (room.pressOffer?.roundNumber !== round.roundNumber) return;
-    room.pressOffer = null;
-    endTurn(server, room, round, impactAtMs);
-  });
-
-  const offered: FablePressOfferedMessage = {
-    type: "pressOffered",
-    roomId: room.id,
-    roundNumber: round.roundNumber,
+  recordResolution(server, room, round, exchange, {
     exchangeIndex: 0,
-    windowMs: deadlineAtMs - Date.now(),
-  };
-  send(round.exchanges[0].attackerId, offered);
+    ...outcome,
+  });
+  endTurn(server, room, round, exchange.strike.committedAtMs + WINDUP_MS);
 };
 
-export const chooseFablePress = (
-  server: Bun.Server,
-  ws: FightSocket,
-  payload: Payload<FablePressChoiceMessage>,
-) => {
-  const room = fablePressRoomsCache.get(payload.roomId);
-  if (!isLive(room) || !ownsSocket(ws, payload.heroId)) return;
-  const round = currentRound(room);
-  const opener = round?.exchanges[0];
-  const offer = room.pressOffer;
-  if (
-    !round ||
-    !opener?.strike ||
-    !offer ||
-    offer.roundNumber !== payload.roundNumber ||
-    round.roundNumber !== payload.roundNumber ||
-    opener.attackerId !== payload.heroId ||
-    Date.now() > offer.deadlineAtMs
-  ) {
-    return;
-  }
-
-  room.pressOffer = null;
-  clearTimer(stepKey(room, round, "press"));
-  const openerImpactAtMs = opener.strike.committedAtMs + WINDUP_MS;
-  if (!payload.press) {
-    endTurn(server, room, round, openerImpactAtMs);
-    return;
-  }
-
-  const attacker = room.players.find(player => player.id === payload.heroId);
-  if (!attacker) return;
-  // Pressing gives up the guard against the opponent's reply.
-  attacker.blockDisabled = true;
-  round.activeExchangeIndex = 1;
-  round.exchanges[1].strike = {
-    skillId: "basic",
-    direction: opener.strike.direction,
-    committedAtMs: Date.now(),
-    damageBuff: null,
-  };
-  startSwing(server, room, round, round.exchanges[1]);
-};
-
-const forfeitOpener = (
-  server: Bun.Server,
-  roomId: string,
-  turnNumber: number,
-) => {
-  const room = fablePressRoomsCache.get(roomId);
+const forfeitTurn = (server: Bun.Server, roomId: string, turnNumber: number) => {
+  const room = fableTurnRoomsCache.get(roomId);
   if (!isLive(room) || room.currentRound !== turnNumber) return;
   const round = currentRound(room);
   const exchange = round?.exchanges[0];
@@ -578,7 +511,7 @@ const forfeitOpener = (
 // Lethal checks wait for even turns so both fighters always get a turn per cycle.
 const endTurn = (
   server: Bun.Server,
-  room: FablePressRoomType,
+  room: FableTurnRoomType,
   round: FableRound,
   anchorAtMs: number,
 ) => {
@@ -605,9 +538,9 @@ const endTurn = (
         server,
         room,
         heroId => countLandedCrits(room, heroId),
-        () => fablePressRoomsCache.delete(room.id),
+        () => fableTurnRoomsCache.delete(room.id),
       ).catch(error =>
-        console.error(`[fable-press] Failed to finalize room ${room.id}`, error),
+        console.error(`[fable-turns] Failed to finalize room ${room.id}`, error),
       );
       return;
     }
@@ -615,7 +548,7 @@ const endTurn = (
   });
 };
 
-const countLandedCrits = (room: FablePressRoomType, heroId: string) =>
+const countLandedCrits = (room: FableTurnRoomType, heroId: string) =>
   room.rounds.reduce(
     (total, round) =>
       total +
@@ -628,5 +561,5 @@ const countLandedCrits = (room: FablePressRoomType, heroId: string) =>
     0,
   );
 
-export const inspectFablePressTimers = (roomId: string) =>
+export const inspectFableTurnTimers = (roomId: string) =>
   [...timers.keys()].filter(key => key.startsWith(`${roomId}:`));

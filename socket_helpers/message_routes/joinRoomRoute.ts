@@ -1,10 +1,11 @@
 import { selectHero } from "../../drizzle/queries/hero";
 import { isValidSkillLoadout } from "../../constants/skills";
 import { calculateStatsHelper } from "../../helpers/calculateStatsHelper";
-import { startFablePvpRoom } from "../../helpers/fablePvpCoordinator";
-import { startFablePressRoom } from "../../helpers/fablePressCoordinator";
+import {
+  hasPendingJoin,
+  requestDuelJoin,
+} from "../../helpers/duelJoinRequests";
 import { fightRoomsCache, userRoomsCache, userSockets } from "../socketCache";
-import { topic } from "../socketTopics";
 
 export const joinRoomRoute = async (
   server: Bun.Server,
@@ -22,7 +23,8 @@ export const joinRoomRoute = async (
     if (
       ws.data.heroId !== parsedMessage.heroId ||
       userSockets.get(parsedMessage.heroId) !== ws ||
-      userRoomsCache.has(parsedMessage.heroId)
+      userRoomsCache.has(parsedMessage.heroId) ||
+      hasPendingJoin(parsedMessage.heroId)
     ) {
       return;
     }
@@ -42,6 +44,7 @@ export const joinRoomRoute = async (
     if (
       selectedRoom.status !== "waiting" ||
       selectedRoom.players.length !== 1 ||
+      selectedRoom.joinPending ||
       selectedRoom.creator.heroId === parsedMessage.heroId
     ) {
       ws.send(
@@ -54,7 +57,8 @@ export const joinRoomRoute = async (
     }
 
     const { hp: calcHp, ...calcStats } = calculateStatsHelper(hero);
-    selectedRoom.players.push({
+    // The creator accepts or declines; the duel starts only on acceptance.
+    requestDuelJoin(server, selectedRoom, {
       id: parsedMessage.heroId,
       name: hero.nickname,
       avatar: hero.avatar,
@@ -82,22 +86,6 @@ export const joinRoomRoute = async (
         : undefined,
       criticalStrikes: hero.criticalStrikes,
     });
-
-    // Joined duels leave the legacy cache and run the creator's chosen Fable PvP mode.
-    fightRoomsCache.delete(selectedRoom.id);
-    if (selectedRoom.pvpMode === "press") {
-      startFablePressRoom(server, selectedRoom);
-    } else {
-      startFablePvpRoom(server, selectedRoom);
-    }
-
-    server.publish(
-      topic.activeFightRooms,
-      JSON.stringify({
-        type: topic.activeFightRooms,
-        rooms: Array.from(fightRoomsCache.values()),
-      }),
-    );
   } catch (err) {
     console.log("BAD_ERROR_500", err);
   }

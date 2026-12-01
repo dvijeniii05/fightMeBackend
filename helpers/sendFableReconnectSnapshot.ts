@@ -2,26 +2,26 @@ import { WINDUP_MS } from "../constants/combatTiming";
 import { buildFableStatus } from "./fableWounds";
 import {
   fableFightRoomsCache,
-  fablePressRoomsCache,
+  fableTurnRoomsCache,
   userRoomsCache,
 } from "../socket_helpers/socketCache";
 import type { FableExchangeSnapshotMessage } from "../types/fableProtocol";
 import type {
-  FablePressRoomType,
   FableRoomType,
+  FableTurnRoomType,
   RoomType,
 } from "../types/roomType";
 
 type FightSocket = Bun.ServerWebSocket<{ heroId?: string }>;
 
 const toLegacyRoomSnapshot = (
-  room: FableRoomType | FablePressRoomType,
+  room: FableRoomType | FableTurnRoomType,
 ): RoomType => ({
   ...room,
   rounds: [],
 });
 
-// Serves PvE rooms and Press/Recover PvP rooms, which share the exchange state shape.
+// Serves PvE rooms and turn PvP rooms, which share the exchange state shape.
 export const sendFableReconnectSnapshot = (
   ws: FightSocket,
   heroId: string,
@@ -30,7 +30,7 @@ export const sendFableReconnectSnapshot = (
   const roomMapping = userRoomsCache.get(heroId);
   const room = roomMapping
     ? (fableFightRoomsCache.get(roomMapping.id) ??
-      fablePressRoomsCache.get(roomMapping.id))
+      fableTurnRoomsCache.get(roomMapping.id))
     : undefined;
   const player = room?.players.find(candidate => candidate.id === heroId);
   const round = room?.rounds.find(

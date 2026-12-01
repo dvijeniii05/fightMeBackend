@@ -17,13 +17,17 @@ import {
   commitFablePvpPlan,
 } from "../helpers/fablePvpCoordinator";
 import {
-  chooseFablePress,
-  commitFablePressDefense,
-  commitFablePressStrike,
-} from "../helpers/fablePressCoordinator";
+  commitFableTurnDefense,
+  commitFableTurnStrike,
+  readyFableTurnRoom,
+} from "../helpers/fableTurnCoordinator";
+import {
+  cancelDuelJoin,
+  respondDuelJoin,
+} from "../helpers/duelJoinRequests";
 import {
   fableFightRoomsCache,
-  fablePressRoomsCache,
+  fableTurnRoomsCache,
   userSockets,
 } from "./socketCache";
 
@@ -45,6 +49,10 @@ export const messageRouter = async (
       return createBotRoomRoute(server, ws, rest);
     case "encounterReady":
     case "cancelEncounter": {
+      if (type === "encounterReady" && fableTurnRoomsCache.has(rest.roomId)) {
+        readyFableTurnRoom(server, ws, rest.roomId);
+        return;
+      }
       const room = fableFightRoomsCache.get(rest.roomId);
       if (
         !room ||
@@ -77,15 +85,17 @@ export const messageRouter = async (
     case "currentHp":
       return currentHpRoute(ws, rest);
     case "commitStrike":
-      return fablePressRoomsCache.has(rest.roomId)
-        ? commitFablePressStrike(server, ws, rest)
+      return fableTurnRoomsCache.has(rest.roomId)
+        ? commitFableTurnStrike(server, ws, rest)
         : commitStrikeRoute(server, ws, rest);
     case "commitDefense":
-      return fablePressRoomsCache.has(rest.roomId)
-        ? commitFablePressDefense(server, ws, rest)
+      return fableTurnRoomsCache.has(rest.roomId)
+        ? commitFableTurnDefense(server, ws, rest)
         : commitDefenseRoute(server, ws, rest);
-    case "pressChoice":
-      return chooseFablePress(server, ws, rest);
+    case "joinResponse":
+      return respondDuelJoin(server, ws, rest);
+    case "joinCancel":
+      return cancelDuelJoin(server, ws, rest);
     case "pvpCommitPlan":
       return commitFablePvpPlan(server, ws, rest);
     case "pvpBrace":

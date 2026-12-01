@@ -3,10 +3,11 @@ import { isValidSkillLoadout } from "../../constants/skills";
 import { calculateStatsHelper } from "../../helpers/calculateStatsHelper";
 import { sendFablePvpSnapshot } from "../../helpers/fablePvpCoordinator";
 import { sendFableReconnectSnapshot } from "../../helpers/sendFableReconnectSnapshot";
-import type { PvpMode } from "../../types/fablePressProtocol";
+import { hasPendingJoin } from "../../helpers/duelJoinRequests";
+import type { PvpMode } from "../../types/fableDuelProtocol";
 import type { RoomType } from "../../types/roomType";
 import {
-  fablePressRoomsCache,
+  fableTurnRoomsCache,
   fightRoomsCache,
   userRoomsCache,
   userSockets,
@@ -32,14 +33,15 @@ export const createRoomRoute = async (
   try {
     if (
       ws.data.heroId !== parsedMessage.heroId ||
-      userSockets.get(parsedMessage.heroId) !== ws
+      userSockets.get(parsedMessage.heroId) !== ws ||
+      hasPendingJoin(parsedMessage.heroId)
     )
       return;
     if (sendFablePvpSnapshot(ws, parsedMessage.heroId)) return;
     const existingRoomId = userRoomsCache.get(parsedMessage.heroId)?.id;
     if (
       existingRoomId &&
-      fablePressRoomsCache.has(existingRoomId) &&
+      fableTurnRoomsCache.has(existingRoomId) &&
       sendFableReconnectSnapshot(ws, parsedMessage.heroId)
     )
       return;
@@ -93,7 +95,7 @@ export const createRoomRoute = async (
           },
         ],
         isPvp: true,
-        pvpMode: parsedMessage.pvpMode === "press" ? "press" : "brace",
+        pvpMode: parsedMessage.pvpMode === "turns" ? "turns" : "brace",
         rounds: [],
       };
 

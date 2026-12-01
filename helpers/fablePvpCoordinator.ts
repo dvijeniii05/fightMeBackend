@@ -39,7 +39,7 @@ import type {
 } from "../types/fablePvpProtocol";
 import type {
   FablePlayer,
-  FablePressRoomType,
+  FableTurnRoomType,
   FablePvpDefense,
   FablePvpDuel,
   FablePvpRoomType,
@@ -90,7 +90,7 @@ const roundKey = (room: FablePvpRoomType, round: FablePvpRound, step: string) =>
   `${room.id}:${round.roundNumber}:${step}`;
 
 const toRoomSnapshot = (
-  room: FablePvpRoomType | FablePressRoomType,
+  room: FablePvpRoomType | FableTurnRoomType,
 ): RoomType => ({
   ...room,
   rounds: [],
@@ -571,10 +571,10 @@ const countLandedCrits = (room: FablePvpRoomType, heroId: string) =>
     0,
   );
 
-// Shared by Brace and Press/Recover rooms: persists HP, crits, and winner rewards once.
+// Shared by Brace and turn rooms: persists HP, crits, and winner rewards once.
 export const finalizeFableDuel = async (
   server: Bun.Server,
-  room: FablePvpRoomType | FablePressRoomType,
+  room: FablePvpRoomType | FableTurnRoomType,
   countCrits: (heroId: string) => number,
   removeRoom: () => void,
 ) => {

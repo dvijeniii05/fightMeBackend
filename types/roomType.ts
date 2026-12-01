@@ -9,7 +9,7 @@ import type {
   WoundZone,
 } from "./fableProtocol";
 import type { FablePvpPhase, FablePvpStrikeResult } from "./fablePvpProtocol";
-import type { PvpMode } from "./fablePressProtocol";
+import type { PvpMode } from "./fableDuelProtocol";
 
 export type Player = {
   id: string;
@@ -99,6 +99,8 @@ export type RoomType = {
   rounds: Round[]; //New roudn is always added as 0 index el into this array
   isPvp: boolean;
   pvpMode?: PvpMode;
+  // A challenger's join request is awaiting the creator's answer.
+  joinPending?: boolean;
   isDungeon?: boolean;
   shardsType?: string; //  a = greenForge, b = blueForge, c = purpleForge
 };
@@ -189,14 +191,14 @@ export type FablePvpRoomType = Omit<
   rounds: FablePvpRound[];
 };
 
-// Press/Recover PvP: each round is one fighter's turn; exchange 1 is the optional Press swing.
-export type FablePressRoomType = Omit<
+// Turn PvP: each round is one fighter's turn with a single live strike.
+export type FableTurnRoomType = Omit<
   FableRoomType,
   "isPvp" | "preparationExpiresAtMs"
 > & {
   isPvp: true;
-  pvpMode: "press";
-  pressOffer: { roundNumber: number; deadlineAtMs: number } | null;
+  pvpMode: "turns";
+  readyIds: string[];
 };
 
 export type UserRoomType = {
