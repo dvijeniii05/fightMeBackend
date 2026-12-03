@@ -141,6 +141,7 @@ export type FableExchangeResolvedPayload = {
   isCrit: boolean;
   isEvade: boolean;
   damage: number;
+  heal?: { playerId: string; amount: number };
   hp: Record<string, number>;
   stamina: Record<string, number>;
   status: Record<string, FighterStatus>;

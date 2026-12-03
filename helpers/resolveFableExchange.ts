@@ -125,6 +125,7 @@ export const applyFableStrike = ({
   });
 
   defender.hp = strikeResult.resultingHp;
+  const attackerHpBefore = attacker.hp;
   if (skill.lifeStealPercent > 0 && strikeResult.damage > 0) {
     attacker.hp = Math.min(
       attacker.maxHp,
@@ -132,6 +133,7 @@ export const applyFableStrike = ({
         Math.round((strikeResult.damage * skill.lifeStealPercent) / 100),
     );
   }
+  const healedHp = attacker.hp - attackerHpBefore;
   if (skill.deniesOpponentBlock) defender.blockDisabled = true;
   if (blockTier === "perfect") {
     defender.nextStrikeBuff = { damageMult: PARRY_BUFF_MULT };
@@ -151,6 +153,7 @@ export const applyFableStrike = ({
     isCrit: strikeResult.isCrit,
     isEvade: strikeResult.isEvade,
     damage: strikeResult.damage,
+    ...(healedHp > 0 ? { heal: { playerId: attacker.id, amount: healedHp } } : {}),
     hp: Object.fromEntries(room.players.map(player => [player.id, player.hp])),
     stamina: Object.fromEntries(
       room.players.map(player => [player.id, player.stamina]),
