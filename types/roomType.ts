@@ -22,7 +22,9 @@ export type Player = {
     critChance: number;
     critMultiplier: number;
     evadeChance: number;
-    fastChance: number;
+    bleedChance: number;
+    bleedDamage: number;
+    maxBleedStacks: number;
     skillCritChance: number;
   };
   history: {
@@ -60,7 +62,6 @@ export type Round = {
     outgoingDamage?: number;
     isCrit?: boolean;
     isEvade?: boolean;
-    isFast?: boolean;
     isBlocked?: boolean;
     block: string; //in %
     attackZne: number;
@@ -116,6 +117,13 @@ export type FablePlayer = Omit<Player, "skillLoadout"> & {
   // Zones with one clean hit, and zones wounded for the rest of the fight.
   marks?: WoundZone[];
   wounds?: WoundZone[];
+  // Values are snapshotted from the fighter who applied it.
+  bleed?: {
+    stacks: number;
+    maxStacks: number;
+    damagePerStack: number;
+    appliedBy: string;
+  };
 };
 
 export type FableExchange = {

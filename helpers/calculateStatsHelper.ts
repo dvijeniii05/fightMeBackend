@@ -1,3 +1,11 @@
+import {
+  BLEED_BASE_MAX_STACKS,
+  BLEED_CHANCE_CAP,
+  BLEED_CHANCE_PER_AGILITY,
+  BLEED_DAMAGE_PER_AGILITY,
+  BLEED_DAMAGE_PER_STACK_CAP,
+  BLEED_MAX_STACKS_CAP,
+} from "../constants/bleed";
 import type { InventoryItemType } from "../types/itemsType";
 
 const dummy = {
@@ -22,7 +30,9 @@ export interface GearStatsProps {
   critChance: number;
   critMultiplier: number;
   evadeChance: number;
-  fastChance: number;
+  bleedChance: number;
+  bleedDamage: number;
+  maxBleedStacks: number;
   skillCritChance: number;
   //TODO: add more stats specific to gear + awakenings?
 }
@@ -33,7 +43,11 @@ export interface CalculatedStatsProps {
   critChance: number;
   critMultiplier: number;
   evadeChance: number;
-  fastChance: number;
+  // In %, already capped.
+  bleedChance: number;
+  // Bleed damage per stack, already capped.
+  bleedDamage: number;
+  maxBleedStacks: number;
   skillCritChance: number;
 }
 
@@ -56,7 +70,9 @@ export const totalGearStats = (
         critChance: acc.critChance + (stats.critChance || 0),
         critMultiplier: acc.critMultiplier + (stats.critMultiplier || 0),
         evadeChance: acc.evadeChance + (stats.evadeChance || 0),
-        fastChance: acc.fastChance + (stats.fastChance || 0),
+        bleedChance: acc.bleedChance + (stats.bleedChance || 0),
+        bleedDamage: acc.bleedDamage + (stats.bleedDamage || 0),
+        maxBleedStacks: acc.maxBleedStacks + (stats.maxBleedStacks || 0),
         skillCritChance: acc.skillCritChance + (stats.skillCritChance || 0),
       };
     },
@@ -66,7 +82,9 @@ export const totalGearStats = (
       critChance: 0,
       critMultiplier: 0,
       evadeChance: 0,
-      fastChance: 0,
+      bleedChance: 0,
+      bleedDamage: 0,
+      maxBleedStacks: 0,
       skillCritChance: 0,
     },
   );
@@ -91,7 +109,9 @@ export const calculateStatsHelper = (
         critChance: 0,
         critMultiplier: 0,
         evadeChance: 0,
-        fastChance: 0,
+        bleedChance: 0,
+        bleedDamage: 0,
+        maxBleedStacks: 0,
         skillCritChance: 0,
       };
 
@@ -112,7 +132,20 @@ export const calculateStatsHelper = (
 
   const evadeChance =
     Math.round(agility * 0.3 * 10) / 10 + gearStats.evadeChance;
-  const fastChance = Math.round(agility * 0.2 * 10) / 10 + gearStats.fastChance;
+  const bleedChance = Math.min(
+    BLEED_CHANCE_CAP,
+    Math.round(agility * BLEED_CHANCE_PER_AGILITY * 10) / 10 +
+      gearStats.bleedChance,
+  );
+  const bleedDamage = Math.min(
+    BLEED_DAMAGE_PER_STACK_CAP,
+    Math.round(agility * BLEED_DAMAGE_PER_AGILITY * 10) / 10 +
+      gearStats.bleedDamage,
+  );
+  const maxBleedStacks = Math.min(
+    BLEED_MAX_STACKS_CAP,
+    BLEED_BASE_MAX_STACKS + gearStats.maxBleedStacks,
+  );
 
   const skillCritChance =
     Math.round(knowledge * 0.15 * 10) / 10 + gearStats.skillCritChance;
@@ -123,7 +156,9 @@ export const calculateStatsHelper = (
     critChance,
     critMultiplier,
     evadeChance,
-    fastChance,
+    bleedChance,
+    bleedDamage,
+    maxBleedStacks,
     skillCritChance,
   };
 };

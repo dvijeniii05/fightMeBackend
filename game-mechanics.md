@@ -42,7 +42,8 @@ Each base stat influences calculated stats through specific multipliers:
 #### Agility
 
 - **Evade Chance**: `agility × 0.30%`
-- **Fast Chance**: `agility × 0.20%`
+- **Bleed Damage** (per stack): `agility × 0.20` + weapon bleed damage. See
+  the frontend `architecture/game-mechanics.md` for the full bleed rules.
 
 #### Knowledge
 
@@ -70,7 +71,7 @@ contribution:
 | **Crit Multiplier** | 5.0×      | 2.0×       | 3.0×      |
 | **Crit Chance**     | 70%       | 30%        | 40%       |
 | **Evade Chance**    | 70%       | 30%        | 40%       |
-| **Fast Chance**     | 50%       | 20%        | 30%       |
+| **Bleed Damage**    | 50/stack  | 20/stack   | 30/stack  |
 | **HP**              | 2,000     | 1,000      | 1,000     |
 
 ---

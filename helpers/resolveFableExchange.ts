@@ -18,6 +18,7 @@ import type {
   FableRound,
 } from "../types/roomType";
 import { resolveStrike } from "./resolveStrike";
+import { applyBleedStack, rollBleedChance, tickBleed } from "./fableBleed";
 import {
   applyFableWoundOutcome,
   buildFableStatus,
@@ -144,6 +145,11 @@ export const applyFableStrike = ({
     blockTier,
     strikeResult.isEvade,
   );
+  // The defender's existing bleed ticks after the strike; a fresh stack on the attacker waits for its next defense.
+  const bleedTick = tickBleed(defender);
+  const bleedAppliedStacks = rollBleedChance(defender.stats.bleedChance)
+    ? applyBleedStack(attacker, defender)
+    : null;
 
   return {
     skillId: strike.skillId,
@@ -154,6 +160,10 @@ export const applyFableStrike = ({
     isEvade: strikeResult.isEvade,
     damage: strikeResult.damage,
     ...(healedHp > 0 ? { heal: { playerId: attacker.id, amount: healedHp } } : {}),
+    ...(bleedTick ? { bleedTick: { playerId: defender.id, ...bleedTick } } : {}),
+    ...(bleedAppliedStacks
+      ? { bleedApplied: { playerId: attacker.id, stacks: bleedAppliedStacks } }
+      : {}),
     hp: Object.fromEntries(room.players.map(player => [player.id, player.hp])),
     stamina: Object.fromEntries(
       room.players.map(player => [player.id, player.stamina]),

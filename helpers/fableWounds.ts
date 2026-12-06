@@ -15,6 +15,7 @@ import type {
   WoundZone,
 } from "../types/fableProtocol";
 import type { FablePlayer, FableRoomType } from "../types/roomType";
+import { getBleedTickDamage } from "./fableBleed";
 
 type WoundCarrier = Pick<FablePlayer, "marks" | "wounds">;
 
@@ -147,6 +148,20 @@ const buildFighterStatus = (
       max: null,
       endsOn: "next_defense",
       appliedBy: opponentId,
+    });
+  }
+
+  if (player.bleed) {
+    effects.push({
+      id: "bleed",
+      type: "bleed",
+      kind: "debuff",
+      zone: null,
+      value: player.bleed.stacks,
+      max: player.bleed.maxStacks,
+      endsOn: "fight_end",
+      appliedBy: player.bleed.appliedBy,
+      tickDamage: getBleedTickDamage(player.bleed),
     });
   }
 

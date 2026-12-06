@@ -3,7 +3,6 @@ import type { BlockTier, SkillId } from "../types/fableProtocol";
 import type { CalculatedStatsProps } from "./calculateStatsHelper";
 import { isItCritHelper } from "./critHelpers";
 import { isItEvadedHelper } from "./evasionHelper";
-import { isItFastHelper } from "./fastHelper";
 import { incomingDamageHelper } from "./incomingDamageHelper";
 
 type StrikeStats = Omit<CalculatedStatsProps, "hp">;
@@ -20,7 +19,6 @@ type StrikeDefense =
 type StrikeOutcomes = {
   isCrit: boolean;
   isEvade: boolean;
-  isFast: boolean;
 };
 
 export type ResolveStrikeProps = {
@@ -47,7 +45,6 @@ export type ResolveStrikeResult = {
   damageBeforeEvade: number;
   isCrit: boolean;
   isEvade: boolean;
-  isFast: boolean;
   blockTier: BlockTier;
   isBlocked: boolean;
   block: string;
@@ -72,16 +69,11 @@ export const resolveStrike = ({
       isItCritHelper(attacker.stats.critChance + skillCritChance));
   const isEvade =
     outcomes?.isEvade ?? isItEvadedHelper(defender.stats.evadeChance);
-  const isFast = skill.guaranteedFast
-    ? true
-    : (outcomes?.isFast ?? isItFastHelper(attacker.stats.fastChance));
   const critMultiplier =
     attacker.stats.critMultiplier + skill.bonusCritMultiplier;
 
   const potentialDamage = Math.round(
-    attacker.stats.baseDamageBoost *
-      (isCrit ? critMultiplier : 1) *
-      (isFast ? 2.5 : 1),
+    attacker.stats.baseDamageBoost * (isCrit ? critMultiplier : 1),
   );
 
   const incomingDamage =
@@ -122,7 +114,6 @@ export const resolveStrike = ({
     damageBeforeEvade,
     isCrit,
     isEvade,
-    isFast,
     blockTier,
     isBlocked: incomingDamage.isBlocked,
     block: incomingDamage.block,

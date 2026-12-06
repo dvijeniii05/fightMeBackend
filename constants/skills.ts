@@ -9,7 +9,6 @@ export type CombatSkill = {
   damageMultiplier: number;
   guaranteedCrit: boolean;
   bonusCritMultiplier: number;
-  guaranteedFast: boolean;
   blockable: boolean;
   parryable: boolean;
   lifeStealPercent: number;
@@ -28,7 +27,6 @@ export const COMBAT_SKILLS: Readonly<Record<SkillId, CombatSkill>> = {
     damageMultiplier: 1,
     guaranteedCrit: false,
     bonusCritMultiplier: 0,
-    guaranteedFast: false,
     blockable: true,
     parryable: true,
     lifeStealPercent: 0,
@@ -45,7 +43,6 @@ export const COMBAT_SKILLS: Readonly<Record<SkillId, CombatSkill>> = {
     damageMultiplier: 1,
     guaranteedCrit: true,
     bonusCritMultiplier: 0,
-    guaranteedFast: false,
     blockable: true,
     parryable: false,
     lifeStealPercent: 0,
@@ -62,7 +59,6 @@ export const COMBAT_SKILLS: Readonly<Record<SkillId, CombatSkill>> = {
     damageMultiplier: 2,
     guaranteedCrit: false,
     bonusCritMultiplier: 0,
-    guaranteedFast: false,
     blockable: true,
     parryable: false,
     lifeStealPercent: 0,
@@ -79,7 +75,6 @@ export const COMBAT_SKILLS: Readonly<Record<SkillId, CombatSkill>> = {
     damageMultiplier: 1.5,
     guaranteedCrit: false,
     bonusCritMultiplier: 0,
-    guaranteedFast: false,
     blockable: false,
     parryable: false,
     lifeStealPercent: 0,
@@ -96,7 +91,6 @@ export const COMBAT_SKILLS: Readonly<Record<SkillId, CombatSkill>> = {
     damageMultiplier: 1.75,
     guaranteedCrit: false,
     bonusCritMultiplier: 0,
-    guaranteedFast: false,
     blockable: true,
     parryable: false,
     lifeStealPercent: 30,
@@ -113,7 +107,6 @@ export const COMBAT_SKILLS: Readonly<Record<SkillId, CombatSkill>> = {
     damageMultiplier: 1,
     guaranteedCrit: true,
     bonusCritMultiplier: 1,
-    guaranteedFast: false,
     blockable: true,
     parryable: false,
     lifeStealPercent: 0,
@@ -130,7 +123,6 @@ export const COMBAT_SKILLS: Readonly<Record<SkillId, CombatSkill>> = {
     damageMultiplier: 1,
     guaranteedCrit: false,
     bonusCritMultiplier: 0,
-    guaranteedFast: false,
     blockable: true,
     parryable: false,
     lifeStealPercent: 0,

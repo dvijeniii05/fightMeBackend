@@ -11,7 +11,12 @@ export type SkillId =
   | "perfect";
 export type BlockTier = "perfect" | "basic" | "none";
 export type WoundZone = "head" | "rightHand" | "leftHand" | "body";
-export type StatusEffectType = "parry_buff" | "mark" | "wound" | "block_denied";
+export type StatusEffectType =
+  | "parry_buff"
+  | "mark"
+  | "wound"
+  | "block_denied"
+  | "bleed";
 export type StatusEffectEnd =
   | "next_strike"
   | "parry_or_wound"
@@ -19,17 +24,19 @@ export type StatusEffectEnd =
   | "next_defense";
 
 export type FighterStatusEffect = {
-  // Stable per fighter: "parry_buff", "mark:head", "wound:head", "block_denied".
+  // Stable per fighter: "parry_buff", "mark:head", "wound:head", "block_denied", "bleed".
   id: string;
   type: StatusEffectType;
   kind: "buff" | "debuff";
   zone: WoundZone | null;
-  // parry_buff: damage multiplier; mark: clean hits so far; wound: signed percent; block_denied: defenses.
+  // parry_buff: damage multiplier; mark: clean hits so far; wound: signed percent; block_denied: defenses; bleed: stacks.
   value: number;
-  // mark: hits needed for a wound; otherwise null.
+  // mark: hits needed for a wound; bleed: max stacks; otherwise null.
   max: number | null;
   endsOn: StatusEffectEnd;
   appliedBy: string | null;
+  // bleed only: HP lost on each tick.
+  tickDamage?: number;
 };
 
 export type FighterStatus = {
@@ -142,6 +149,10 @@ export type FableExchangeResolvedPayload = {
   isEvade: boolean;
   damage: number;
   heal?: { playerId: string; amount: number };
+  // The defender's bleed ticked after this strike; damage is already in hp.
+  bleedTick?: { playerId: string; damage: number; stacks: number };
+  // A successful bleed roll put a stack on this fighter; stacks is the new total.
+  bleedApplied?: { playerId: string; stacks: number };
   hp: Record<string, number>;
   stamina: Record<string, number>;
   status: Record<string, FighterStatus>;

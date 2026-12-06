@@ -9,14 +9,12 @@ type FixtureOptions = {
   baseDamageBoost?: number;
   isCrit?: boolean;
   isEvade?: boolean;
-  isFast?: boolean;
   nextStrikeBuff?: { damageMult: number };
   expected: {
     damage: number;
     resultingHp: number;
     isCrit?: boolean;
     isEvade?: boolean;
-    isFast?: boolean;
     blockTier?: BlockTier;
   };
 };
@@ -28,7 +26,6 @@ const inspectFixture = ({
   baseDamageBoost = 100,
   isCrit = false,
   isEvade = false,
-  isFast = false,
   nextStrikeBuff,
   expected,
 }: FixtureOptions) => {
@@ -39,7 +36,9 @@ const inspectFixture = ({
         critChance: 0,
         critMultiplier: 2,
         evadeChance: 0,
-        fastChance: 0,
+        bleedChance: 0,
+        bleedDamage: 0,
+        maxBleedStacks: 3,
         skillCritChance: 0,
       },
       nextStrikeBuff,
@@ -50,7 +49,7 @@ const inspectFixture = ({
     },
     skillId,
     defense: { blockTier },
-    outcomes: { isCrit, isEvade, isFast },
+    outcomes: { isCrit, isEvade },
   });
 
   assert.equal(result.damage, expected.damage, `${name}: damage`);
@@ -60,9 +59,6 @@ const inspectFixture = ({
   }
   if (expected.isEvade !== undefined) {
     assert.equal(result.isEvade, expected.isEvade, `${name}: evade`);
-  }
-  if (expected.isFast !== undefined) {
-    assert.equal(result.isFast, expected.isFast, `${name}: fast`);
   }
   if (expected.blockTier !== undefined) {
     assert.equal(result.blockTier, expected.blockTier, `${name}: block tier`);
@@ -85,11 +81,6 @@ const fixtures: FixtureOptions[] = [
     name: "precise guaranteed crit",
     skillId: "precise",
     expected: { damage: 200, resultingHp: 800, isCrit: true },
-  },
-  {
-    name: "fast",
-    isFast: true,
-    expected: { damage: 250, resultingHp: 750, isFast: true },
   },
   {
     name: "heavy after basic block",
@@ -149,7 +140,9 @@ const legacyBlock = resolveStrike({
       critChance: 0,
       critMultiplier: 2,
       evadeChance: 0,
-      fastChance: 0,
+      bleedChance: 0,
+      bleedDamage: 0,
+      maxBleedStacks: 3,
       skillCritChance: 0,
     },
   },
@@ -161,7 +154,7 @@ const legacyBlock = resolveStrike({
     blockZone: 1,
     blockTime: 700,
   },
-  outcomes: { isCrit: true, isEvade: false, isFast: false },
+  outcomes: { isCrit: true, isEvade: false },
 });
 assert.equal(legacyBlock.damage, 100);
 assert.equal(legacyBlock.block, "50%");
@@ -173,7 +166,6 @@ console.table(
     hp: result.resultingHp,
     crit: result.isCrit,
     evade: result.isEvade,
-    fast: result.isFast,
     blockTier: result.blockTier,
     consumedBuff: result.consumedBuff?.damageMult ?? "none",
   })),

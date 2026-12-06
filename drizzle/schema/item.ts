@@ -17,7 +17,9 @@ export type itemStatsType = {
   critChance?: number;
   critMultiplier?: number;
   evadeChance?: number;
-  fastChance?: number;
+  bleedChance?: number;
+  bleedDamage?: number;
+  maxBleedStacks?: number;
   skillCritChance?: number;
   awakeningOptions?: string[];
   //TODO: add more stats specific to gear + awakenings?
