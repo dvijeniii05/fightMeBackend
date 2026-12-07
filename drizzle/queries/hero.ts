@@ -36,6 +36,7 @@ export const selectHero = async (heroId: string) => {
   // Query the hero with related inventory and stats
   console.log("SELECTING_HERO_FUNC", heroId);
   const heroWithRelations = await readDb.query.heroSxma.findFirst({
+    columns: { betaAccessSource: false },
     where: eq(heroSxma.id, heroId),
     with: {
       stats: true,

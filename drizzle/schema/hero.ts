@@ -19,6 +19,9 @@ export const heroSxma = pgTable(
   {
     id: varchar("id").primaryKey().unique().notNull(),
     nickname: varchar("nickname").notNull(),
+    betaAccessSource: varchar("beta_access_source").$type<
+      "store_review" | "internal"
+    >(),
     avatar: smallint("avatar"),
     sprite: smallint("sprite"),
     location: text("location"), // upd to match current location

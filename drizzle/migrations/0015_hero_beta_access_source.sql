@@ -1,0 +1,1 @@
+ALTER TABLE "hero" ADD COLUMN "beta_access_source" varchar;
