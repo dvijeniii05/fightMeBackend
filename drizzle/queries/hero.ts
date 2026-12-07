@@ -54,6 +54,7 @@ export const selectHero = async (heroId: string) => {
 export const selectAllUniqueBots = async () => {
   // Query all heroes where type is 'bot'
   const bots = await db.query.heroSxma.findMany({
+    columns: { betaAccessSource: false },
     where: and(eq(heroSxma.type, "bot"), eq(heroSxma.isDupe, false)),
     with: {
       stats: true,
