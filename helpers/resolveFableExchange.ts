@@ -145,11 +145,14 @@ export const applyFableStrike = ({
     blockTier,
     strikeResult.isEvade,
   );
-  // The defender's existing bleed ticks after the strike; a fresh stack on the attacker waits for its next defense.
+  // The existing bleed ticks before the new stack lands, so a fresh stack waits for the defender's next defense.
   const bleedTick = tickBleed(defender);
-  const bleedAppliedStacks = rollBleedChance(defender.stats.bleedChance)
-    ? applyBleedStack(attacker, defender)
-    : null;
+  const bleedAppliedStacks =
+    strikeResult.damage > 0 &&
+    defender.hp > 0 &&
+    rollBleedChance(attacker.stats.bleedChance)
+      ? applyBleedStack(defender, attacker)
+      : null;
 
   return {
     skillId: strike.skillId,
@@ -162,7 +165,7 @@ export const applyFableStrike = ({
     ...(healedHp > 0 ? { heal: { playerId: attacker.id, amount: healedHp } } : {}),
     ...(bleedTick ? { bleedTick: { playerId: defender.id, ...bleedTick } } : {}),
     ...(bleedAppliedStacks
-      ? { bleedApplied: { playerId: attacker.id, stacks: bleedAppliedStacks } }
+      ? { bleedApplied: { playerId: defender.id, stacks: bleedAppliedStacks } }
       : {}),
     hp: Object.fromEntries(room.players.map(player => [player.id, player.hp])),
     stamina: Object.fromEntries(

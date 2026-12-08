@@ -6,7 +6,7 @@ type BleedSource = Pick<FablePlayer, "id" | "stats">;
 export const getBleedTickDamage = (bleed: NonNullable<FablePlayer["bleed"]>) =>
   Math.max(1, Math.round(bleed.damagePerStack * bleed.stacks));
 
-// Rolled on every incoming attack, whatever the defense outcome.
+// Rolled by the attacker whenever its strike deals damage, like a crit.
 export const rollBleedChance = (bleedChance: number) =>
   Math.random() * 100 < bleedChance;
 

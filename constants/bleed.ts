@@ -1,4 +1,4 @@
-// Bleed: every incoming attack rolls the defender's bleed chance to put a stack on the attacker. Test values, tune freely.
+// Bleed: every damaging strike rolls the attacker's bleed chance to put a stack on the defender. Test values, tune freely.
 export const BLEED_CHANCE_PER_AGILITY = 0.2;
 // In %. 20 from stats + 30 from gear.
 export const BLEED_CHANCE_CAP = 50;
