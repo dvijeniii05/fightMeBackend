@@ -18,7 +18,7 @@ Every hero has 5 core stats that can be allocated:
 
 | Stat          | Description                            | Starting Value |
 | ------------- | -------------------------------------- | -------------- |
-| **Strength**  | Affects damage output and combat areas | 5              |
+| **Strength**  | Affects damage output and block area   | 5              |
 | **Mastery**   | Affects critical hits                  | 5              |
 | **Agility**   | Affects evasion and speed              | 5              |
 | **Knowledge** | TBC                                    | 5              |
@@ -32,7 +32,6 @@ Each base stat influences calculated stats through specific multipliers:
 
 - **Base Damage**: `strength × 1.5`
 - **Block Area**: `strength × 1.5`
-- **Attack Area**: `strength × 1.5`
 
 #### Mastery
 
@@ -67,7 +66,6 @@ contribution:
 | ------------------- | --------- | ---------- | --------- |
 | **Base Damage**     | 450       | 150        | 300       |
 | **Block Area**      | TBC       | TBC        | TBC       |
-| **Attack Area**     | 50        | 20         | 30        |
 | **Crit Multiplier** | 5.0×      | 2.0×       | 3.0×      |
 | **Crit Chance**     | 70%       | 30%        | 40%       |
 | **Evade Chance**    | 70%       | 30%        | 40%       |
