@@ -3,11 +3,13 @@ import { drizzle as drizzleHttp } from "drizzle-orm/neon-http";
 import * as heroSchema from "./schema/hero";
 import * as fightRoomSchema from "./schema/fightRoom";
 import * as itemSchema from "./schema/item";
+import * as friendshipSchema from "./schema/friendship";
 
 const schema = {
   ...heroSchema,
   ...fightRoomSchema,
   ...itemSchema,
+  ...friendshipSchema,
 };
 
 export const db = drizzle(process.env.DB_URL!, { schema });

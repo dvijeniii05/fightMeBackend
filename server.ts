@@ -28,6 +28,13 @@ import { staleRoomDaemon } from "./daemons/staleRoomDaemon";
 import { deleteFightRoom } from "./drizzle/queries/fightRoom";
 import { updateSkillLoadoutRoute } from "./rest_routes/updateSkillLoadoutRoute";
 import { updateHeroAppearanceRoute } from "./rest_routes/updateHeroSpriteRoute";
+import {
+  acceptFriendRequestRoute,
+  deleteFriendshipRoute,
+  getSocialStateRoute,
+  searchHeroesRoute,
+  sendFriendRequestRoute,
+} from "./rest_routes/social";
 
 // --- Dashboard ---
 const dashboardHtml = await Bun.file("./dashboard/dashboard.html").text();
@@ -163,6 +170,13 @@ const newServer = Bun.serve({
     "/shop/buyItem/:heroId": async req => await buyItem(req),
     "/inventory/moveItem/:heroId": async req => await moveItem(req),
     "/inventory/forgeItem/:heroId": async req => await forgeItem(req),
+    "/social/friends/:heroId": async req => await getSocialStateRoute(req),
+    "/social/search/:heroId": async req => await searchHeroesRoute(req),
+    "/social/request/:heroId": async req => await sendFriendRequestRoute(req),
+    "/social/accept/:heroId/:friendshipId": async req =>
+      await acceptFriendRequestRoute(req),
+    "/social/friendship/:heroId/:friendshipId": async req =>
+      await deleteFriendshipRoute(req),
 
     /*
     !!! TODO: rework socket open logic and move it to onMessage as the socket connection will now be used for everything
