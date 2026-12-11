@@ -149,7 +149,7 @@ const handleDashboardMessage = async (
 };
 
 const newServer: Bun.Server = Bun.serve({
-  port: Number(process.env.PORT) || 3003,
+  port: 3003,
   hostname: "0.0.0.0",
   async fetch(req, server) {
     const url = new URL(req.url);
