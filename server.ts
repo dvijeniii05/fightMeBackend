@@ -1,3 +1,4 @@
+import type { BunRequest } from "bun";
 import { createRoom } from "./rest_routes/createRoom";
 import { createHero } from "./rest_routes/createHero";
 import { joinRoom } from "./rest_routes/joinRoom";
@@ -12,8 +13,7 @@ import { sendFablePvpSnapshot } from "./helpers/fablePvpCoordinator";
 import { topic } from "./socket_helpers/socketTopics";
 import { messageRouter } from "./socket_helpers/socketRouter";
 import { getHero } from "./rest_routes/getHero";
-import { selectHero, updateHeroCurrHp } from "./drizzle/queries/hero";
-import { calculateStatsHelper } from "./helpers/calculateStatsHelper";
+import { updateHeroCurrHp } from "./drizzle/queries/hero";
 import { createBotRoom } from "./rest_routes/createBotRoom";
 import { getAllBots } from "./rest_routes/getAllBots";
 import { updateHeroStatsRoute } from "./rest_routes/updateHeroStatsRoute";
@@ -35,13 +35,61 @@ import {
   searchHeroesRoute,
   sendFriendRequestRoute,
 } from "./rest_routes/social";
+import { guestSignInRoute, logoutRoute } from "./rest_routes/auth";
+import { deleteAccountRoute, getAccountMeRoute } from "./rest_routes/account";
+import {
+  checkHeroNameAvailableRoute,
+  createAccountHeroRoute,
+  deleteAccountHeroRoute,
+  getHeroCreationOptionsRoute,
+  getPublicHeroRoute,
+} from "./rest_routes/heroes";
+import {
+  requireAdmin,
+  requireAuth,
+  requireHeroOwnership,
+  verifyHeroOwnership,
+} from "./helpers/auth";
+
+const withOwnedHero =
+  <T extends string>(
+    handler: (req: BunRequest<T>) => Promise<Response | undefined>,
+  ) =>
+  async (req: BunRequest<T>) => {
+    const heroId = (req.params as { heroId?: string }).heroId ?? "";
+    const auth = await requireHeroOwnership(req, heroId);
+    if (!auth.ok) return auth.response;
+    const response = await handler(req);
+    return (
+      response ??
+      Response.json({ code: "NOT_FOUND", message: "Not found." }, { status: 404 })
+    );
+  };
+
+const withAuth =
+  <T extends string>(handler: (req: BunRequest<T>) => Promise<Response>) =>
+  async (req: BunRequest<T>) => {
+    const auth = await requireAuth(req);
+    if (!auth.ok) return auth.response;
+    return await handler(req);
+  };
+
+const withAdmin =
+  <T extends string>(handler: (req: BunRequest<T>) => Promise<Response>) =>
+  async (req: BunRequest<T>) => {
+    const admin = requireAdmin(req);
+    if (!admin.ok) return admin.response;
+    return await handler(req);
+  };
 
 // --- Dashboard ---
 const dashboardHtml = await Bun.file("./dashboard/dashboard.html").text();
-const dashboardClients = new Set<Bun.ServerWebSocket<{ heroId?: string }>>();
+const dashboardClients = new Set<
+  Bun.ServerWebSocket<{ heroId?: string; accountId?: string }>
+>();
 
 const handleDashboardMessage = async (
-  ws: Bun.ServerWebSocket<{ heroId?: string }>,
+  ws: Bun.ServerWebSocket<{ heroId?: string; accountId?: string }>,
   data: unknown,
 ) => {
   if (!data || typeof data !== "object" || !("action" in data)) {
@@ -100,26 +148,25 @@ const handleDashboardMessage = async (
   throw new Error("Unknown dashboard command");
 };
 
-const newServer = Bun.serve({
-  port: 3003,
+const newServer: Bun.Server = Bun.serve({
+  port: Number(process.env.PORT) || 3003,
   hostname: "0.0.0.0",
-  fetch(req, server) {
+  async fetch(req, server) {
     const url = new URL(req.url);
 
-    //TODO: get userToken from the cookie using the method below.
-    // const cookies = new Bun.CookieMap(req.headers.get("cookie")!);
-    // const userToken = cookies.get("X-Token")
-    // const heroId = getUserFromToken(ws.data.userToken);
-
-    // Serve dashboard HTML
+    // Serve dashboard HTML (admin-gated)
     if (url.pathname === "/dashboard") {
+      const admin = requireAdmin(req, { challengeBasic: true });
+      if (!admin.ok) return admin.response;
       return new Response(dashboardHtml, {
         headers: { "Content-Type": "text/html" },
       });
     }
 
-    // Dashboard live WebSocket
+    // Dashboard live WebSocket (admin-gated)
     if (url.pathname === "/dashboard-ws") {
+      const admin = requireAdmin(req);
+      if (!admin.ok) return admin.response;
       const success = server.upgrade(req, {
         data: { heroId: "__dashboard__" },
       });
@@ -129,10 +176,41 @@ const newServer = Bun.serve({
     }
 
     if (url.pathname === "/fightroom") {
-      console.log("SAERCH_PARAMS", url.searchParams);
+      const authResult = await requireAuth(req);
+      if (!authResult.ok) return authResult.response;
+
+      const heroId = url.searchParams.get("heroId");
+      if (!heroId || heroId.length > 128) {
+        return Response.json(
+          { code: "INVALID_HERO_ID", message: "heroId is required." },
+          { status: 400 },
+        );
+      }
+
+      const ownership = await verifyHeroOwnership(
+        heroId,
+        authResult.auth.accountId,
+      );
+      if (ownership === "not_found") {
+        return Response.json(
+          { code: "HERO_NOT_FOUND", message: "Hero not found." },
+          { status: 404 },
+        );
+      }
+      if (ownership === "forbidden") {
+        return Response.json(
+          {
+            code: "FORBIDDEN",
+            message: "Hero does not belong to this account.",
+          },
+          { status: 403 },
+        );
+      }
+
       const success = server.upgrade(req, {
         data: {
-          heroId: url.searchParams.get("heroId"),
+          heroId,
+          accountId: authResult.auth.accountId,
           roomId: url.searchParams.get("roomId"),
           type: url.searchParams.get("type"),
         },
@@ -147,45 +225,64 @@ const newServer = Bun.serve({
     return new Response("unhandled request", { status: 501 });
   },
   routes: {
-    "/user/registerHero/:heroName": async req => await createHero({ req }),
-    "/user/getHero/:heroId": async req => await getHero(req),
-    "/user/updateHeroStats": async req => await updateHeroStatsRoute(req),
-    "/user/updateSkillLoadout/:heroId": async req =>
-      await updateSkillLoadoutRoute(req),
-    "/user/updateAppearance/:heroId": async req =>
-      await updateHeroAppearanceRoute(req),
-    "/user/updateSprite/:heroId": async req =>
-      await updateHeroAppearanceRoute(req),
-    "/user/deleteHero/:heroId": async req => await deleteHero(req),
-    "/fight/createRoom/:heroId": async req => await createRoom(req),
-    "/fight/createBotRoom/:heroId/:botId": async req =>
-      await createBotRoom(req),
-    "/fight/joinRoom/:heroId/:roomId": async req => await joinRoom(req),
-    "/misc/createBot/:heroName": async req =>
-      await createHero({ req, isBot: true }),
-    "/misc/createBotWithItems": async req => await createBotWithItems(req),
-    "/misc/getAllBots": async () => await getAllBots(),
-    "/misc/createItem": async req => await createItem(req),
-    "/shop/getItems": async req => await getAllShopItems(req),
-    "/shop/buyItem/:heroId": async req => await buyItem(req),
-    "/inventory/moveItem/:heroId": async req => await moveItem(req),
-    "/inventory/forgeItem/:heroId": async req => await forgeItem(req),
-    "/social/friends/:heroId": async req => await getSocialStateRoute(req),
-    "/social/search/:heroId": async req => await searchHeroesRoute(req),
-    "/social/request/:heroId": async req => await sendFriendRequestRoute(req),
-    "/social/accept/:heroId/:friendshipId": async req =>
-      await acceptFriendRequestRoute(req),
-    "/social/friendship/:heroId/:friendshipId": async req =>
-      await deleteFriendshipRoute(req),
+    // --- Auth & Account ---
+    "/auth/guest": async (req, server) => await guestSignInRoute(req, server),
+    "/auth/logout": async req => await logoutRoute(req),
+    "/account/me": async req => await getAccountMeRoute(req),
+    "/account": async req => await deleteAccountRoute(req),
 
-    /*
-    !!! TODO: rework socket open logic and move it to onMessage as the socket connection will now be used for everything
-    !!! Open should only be used to check some kind of cached / existing data i.e. reconnect when available and nothing else.
-      **/
+    // --- Heroes ---
+    "/heroes/creation-options": async req =>
+      await getHeroCreationOptionsRoute(req),
+    "/heroes/name-available": async req =>
+      await checkHeroNameAvailableRoute(req),
+    "/heroes": async req => await createAccountHeroRoute(req),
+    "/heroes/:heroId": async req => await deleteAccountHeroRoute(req),
+    "/heroes/:heroId/public": async req => await getPublicHeroRoute(req),
+
+    // --- Hero-scoped REST routes (owner-only) ---
+    "/user/getHero/:heroId": withOwnedHero(getHero),
+    "/user/updateHeroStats/:heroId": withOwnedHero(updateHeroStatsRoute),
+    "/user/updateSkillLoadout/:heroId": withOwnedHero(updateSkillLoadoutRoute),
+    "/user/updateAppearance/:heroId":
+      withOwnedHero<"/user/updateAppearance/:heroId">(
+        updateHeroAppearanceRoute,
+      ),
+    "/user/updateSprite/:heroId": withOwnedHero<"/user/updateSprite/:heroId">(
+      updateHeroAppearanceRoute,
+    ),
+    "/user/deleteHero/:heroId": async req => await deleteHero(req),
+    "/fight/createRoom/:heroId": withOwnedHero(createRoom),
+    "/fight/createBotRoom/:heroId/:botId": withOwnedHero(createBotRoom),
+    "/fight/joinRoom/:heroId/:roomId": withOwnedHero(joinRoom),
+    "/shop/buyItem/:heroId": withOwnedHero(buyItem),
+    "/inventory/moveItem/:heroId": withOwnedHero(moveItem),
+    "/inventory/forgeItem/:heroId": withOwnedHero(forgeItem),
+    "/social/friends/:heroId": withOwnedHero(getSocialStateRoute),
+    "/social/search/:heroId": withOwnedHero(searchHeroesRoute),
+    "/social/request/:heroId": withOwnedHero(sendFriendRequestRoute),
+    "/social/accept/:heroId/:friendshipId": withOwnedHero(
+      acceptFriendRequestRoute,
+    ),
+    "/social/friendship/:heroId/:friendshipId": withOwnedHero(
+      deleteFriendshipRoute,
+    ),
+
+    // --- Authenticated player catalog routes ---
+    "/misc/getAllBots": withAuth(async () => await getAllBots()),
+    "/shop/getItems": withAuth(getAllShopItems),
+
+    // --- Admin routes ---
+    "/misc/createBot/:heroName": withAdmin(async req =>
+      await createHero({ req, isBot: true }),
+    ),
+    "/misc/createBotWithItems": withAdmin(createBotWithItems),
+    "/misc/createItem": withAdmin(createItem),
   },
   websocket: {
-    async open(ws: Bun.ServerWebSocket<{ heroId?: string }>) {
-      //TODO ==> check whether user is trying to re-connect i.e. by matching heroId & roomId to the Map objects and subscribe accrodingly
+    async open(
+      ws: Bun.ServerWebSocket<{ heroId?: string; accountId?: string }>,
+    ) {
       const { heroId } = ws.data;
 
       // Dashboard client — just track it, don't treat as a game socket
@@ -194,9 +291,8 @@ const newServer = Bun.serve({
         return;
       }
 
-      ws;
       if (!heroId) {
-        ws.close(401, "Unauthorised Access");
+        ws.close(4401, "Unauthorised Access");
       } else {
         const previousSocket = userSockets.get(heroId);
         userSockets.set(heroId, ws);
@@ -204,17 +300,10 @@ const newServer = Bun.serve({
           previousSocket.close(4001, "Connection replaced");
         }
         console.log(`Hero with ${heroId} is connected`);
-        sendFableReconnectSnapshot(ws, heroId) ||
+        if (!sendFableReconnectSnapshot(ws, heroId)) {
           sendFablePvpSnapshot(ws, heroId);
-        // MOVE THIS back to its own route and rework it!!!
-        //Adding hero to an activeHeroes pull in socket cache
+        }
       }
-
-      // if (userRoomsCache.get(heroId)) {
-      //   //User is trying to reconnect
-      //   console.log("USER_IS_RECONNECTING_TO_ROOM", userRoomsCache.get(heroId));
-      //   ws.subscribe(userRoomsCache.get(heroId));
-      // }
     },
     async message(ws, message: string) {
       try {

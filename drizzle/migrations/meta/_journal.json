@@ -120,6 +120,13 @@
       "when": 1796900744398,
       "tag": "0016_ambitious_mattie_franklin",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796985248706,
+      "tag": "0017_account_sessions_and_hero_wipe",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,6 @@
 import { relations, sql } from "drizzle-orm";
 import {
+  index,
   integer,
   pgTable,
   serial,
@@ -10,6 +11,7 @@ import {
   boolean,
   jsonb,
 } from "drizzle-orm/pg-core";
+import { accountSxma } from "./account";
 import { fightRoomSxma } from "./fightRoom";
 import { itemInstanceSxma } from "./item";
 import type { SkillId } from "../../types/fableProtocol";
@@ -18,14 +20,14 @@ export const heroSxma = pgTable(
   "hero",
   {
     id: varchar("id").primaryKey().unique().notNull(),
+    accountId: varchar("account_id").references(() => accountSxma.id, {
+      onDelete: "cascade",
+    }),
     nickname: varchar("nickname").notNull(),
-    betaAccessSource: varchar("beta_access_source").$type<
-      "store_review" | "internal"
-    >(),
     avatar: smallint("avatar"),
     sprite: smallint("sprite"),
     location: text("location"), // upd to match current location
-    born: text("born"), // would this be needed??
+    born: text("born"),
     lvl: smallint("lvl").default(1).notNull(),
     clan: varchar("clan").default(""), // ref to Clan Sxma
     type: varchar("type").default("hero"), // hero or bot
@@ -45,8 +47,9 @@ export const heroSxma = pgTable(
     criticalStrikes: integer("critical_strikes").default(0).notNull(),
   },
   table => [
+    index("hero_account_id_idx").on(table.accountId),
     uniqueIndex("nickname_unique_idx")
-      .on(table.nickname)
+      .on(sql`lower(${table.nickname})`)
       .where(sql`${table.isDupe} = false`),
   ],
 );
@@ -66,6 +69,10 @@ export const statsSxma = pgTable("stats", {
 });
 
 export const heroRelations = relations(heroSxma, ({ one, many }) => ({
+  account: one(accountSxma, {
+    fields: [heroSxma.accountId],
+    references: [accountSxma.id],
+  }),
   stats: one(statsSxma, {
     fields: [heroSxma.id],
     references: [statsSxma.ownerId], // Match hero.id → stats.heroId

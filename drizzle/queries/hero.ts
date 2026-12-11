@@ -36,7 +36,6 @@ export const selectHero = async (heroId: string) => {
   // Query the hero with related inventory and stats
   console.log("SELECTING_HERO_FUNC", heroId);
   const heroWithRelations = await readDb.query.heroSxma.findFirst({
-    columns: { betaAccessSource: false },
     where: eq(heroSxma.id, heroId),
     with: {
       stats: true,
@@ -51,10 +50,38 @@ export const selectHero = async (heroId: string) => {
   return heroWithRelations;
 };
 
+export const selectPublicHero = async (heroId: string) => {
+  const hero = await readDb.query.heroSxma.findFirst({
+    columns: {
+      id: true,
+      nickname: true,
+      avatar: true,
+      sprite: true,
+      location: true,
+      born: true,
+      lvl: true,
+      clan: true,
+      type: true,
+      skillLoadout: true,
+    },
+    where: eq(heroSxma.id, heroId),
+    with: {
+      stats: true,
+      items: {
+        where: eq(itemInstanceSxma.equipped, true),
+        with: {
+          template: true,
+        },
+      },
+    },
+  });
+
+  return hero;
+};
+
 export const selectAllUniqueBots = async () => {
   // Query all heroes where type is 'bot'
   const bots = await db.query.heroSxma.findMany({
-    columns: { betaAccessSource: false },
     where: and(eq(heroSxma.type, "bot"), eq(heroSxma.isDupe, false)),
     with: {
       stats: true,
@@ -196,26 +223,27 @@ export const updateHeroStats = async (data: {
   agility: number;
   health: number;
   knowledge: number;
-  currentHp: number;
   freeStats: number;
 }) => {
-  await db
-    .update(heroSxma)
-    .set({ statsPoints: data.freeStats })
-    .where(eq(heroSxma.id, data.ownerId));
+  await db.transaction(async tx => {
+    await tx
+      .update(heroSxma)
+      .set({ statsPoints: data.freeStats })
+      .where(eq(heroSxma.id, data.ownerId));
 
-  await db
-    .update(statsSxma)
-    .set({
-      strength: data.strength,
-      mastery: data.mastery,
-      agility: data.agility,
-      health: data.health,
-      knowledge: data.knowledge,
-    })
-    .where(eq(statsSxma.ownerId, data.ownerId));
+    await tx
+      .update(statsSxma)
+      .set({
+        strength: data.strength,
+        mastery: data.mastery,
+        agility: data.agility,
+        health: data.health,
+        knowledge: data.knowledge,
+      })
+      .where(eq(statsSxma.ownerId, data.ownerId));
+  });
 
-  return Promise.resolve(true);
+  return true;
 };
 
 export const updateHeroSkillLoadout = async (
