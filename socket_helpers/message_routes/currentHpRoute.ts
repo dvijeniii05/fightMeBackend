@@ -1,58 +1,78 @@
-import { activeHeroesCache } from "../socketCache";
+import { activeHeroesCache, userSockets } from "../socketCache";
 import { calculateRegenRate } from "../../helpers/calculateRegenRate";
+
+const hpRegenIntervals = new Map<string, ReturnType<typeof setInterval>>();
+
+const clearHpInterval = (
+  heroId: string,
+  expected?: ReturnType<typeof setInterval>,
+) => {
+  const existing = hpRegenIntervals.get(heroId);
+  if (!existing) return;
+  if (expected && existing !== expected) return;
+  clearInterval(existing);
+  hpRegenIntervals.delete(heroId);
+};
 
 export const currentHpRoute = async (
   ws: Bun.ServerWebSocket<{
     heroId?: string;
   }>,
   parsedMessage: {
-    heroId: string;
+    heroId?: string;
   },
 ) => {
   try {
-    const hero = activeHeroesCache.get(parsedMessage.heroId);
-    // console.log("CURRENT_HP_ROUTE", hero);
-    if (hero) {
-      //Check following every 1 OR 5 sec
-      setInterval(() => {
-        // Re-read from cache each tick to pick up updates (e.g. maxHp changes)
-        const hero = activeHeroesCache.get(parsedMessage.heroId);
-        if (!hero) return;
-        // console.log("IN_INTERVAL");
-        // console.log("HP_CHECK", hero.currHp, hero.maxHp);
-
-        if (hero.currHp < hero.maxHp) {
-          // console.log("IN_INTERVAL_REGEN");
-          const regenPerTick = calculateRegenRate(hero.maxHp);
-          hero.currHp = Math.round(
-            Math.min(hero.currHp + regenPerTick, hero.maxHp),
-          );
-          ws.send(
-            JSON.stringify({
-              type: "current_hp",
-              data: {
-                maxHp: hero.maxHp,
-                currHp: hero.currHp,
-              },
-            }),
-          );
-        } else {
-          // console.log("IN_INTERVAL_FULL");
-
-          //hero is full hp, no calculation is required
-          ws.send(
-            JSON.stringify({
-              type: "current_hp",
-              data: {
-                maxHp: hero.maxHp,
-                currHp: hero.currHp,
-              },
-            }),
-          );
-        }
-      }, 2000); //TODO: currently every 20 sec but should be 1 or 2 sec max
-    } else {
-      // 500 as user doeasnt exist in the cache
+    const heroId = ws.data.heroId;
+    if (
+      !heroId ||
+      (parsedMessage?.heroId !== undefined &&
+        parsedMessage.heroId !== heroId) ||
+      userSockets.get(heroId) !== ws
+    ) {
+      return;
     }
+
+    const hero = activeHeroesCache.get(heroId);
+    if (!hero) return;
+
+    clearHpInterval(heroId);
+
+    const interval = setInterval(() => {
+      if (userSockets.get(heroId) !== ws) {
+        clearHpInterval(heroId, interval);
+        return;
+      }
+
+      // Re-read from cache each tick to pick up updates (e.g. maxHp changes)
+      const currentHero = activeHeroesCache.get(heroId);
+      if (!currentHero) {
+        clearHpInterval(heroId, interval);
+        return;
+      }
+
+      if (currentHero.currHp < currentHero.maxHp) {
+        const regenPerTick = calculateRegenRate(currentHero.maxHp);
+        currentHero.currHp = Math.round(
+          Math.min(currentHero.currHp + regenPerTick, currentHero.maxHp),
+        );
+      }
+
+      try {
+        ws.send(
+          JSON.stringify({
+            type: "current_hp",
+            data: {
+              maxHp: currentHero.maxHp,
+              currHp: currentHero.currHp,
+            },
+          }),
+        );
+      } catch {
+        clearHpInterval(heroId, interval);
+      }
+    }, 2000);
+
+    hpRegenIntervals.set(heroId, interval);
   } catch (err) {}
 };
