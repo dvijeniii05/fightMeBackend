@@ -35,7 +35,12 @@ import {
   searchHeroesRoute,
   sendFriendRequestRoute,
 } from "./rest_routes/social";
-import { guestSignInRoute, logoutRoute } from "./rest_routes/auth";
+import {
+  appleSignInRoute,
+  googleSignInRoute,
+  guestSignInRoute,
+  logoutRoute,
+} from "./rest_routes/auth";
 import { deleteAccountRoute, getAccountMeRoute } from "./rest_routes/account";
 import {
   checkHeroNameAvailableRoute,
@@ -227,6 +232,8 @@ const newServer: Bun.Server = Bun.serve({
   routes: {
     // --- Auth & Account ---
     "/auth/guest": async (req, server) => await guestSignInRoute(req, server),
+    "/auth/apple": async (req, server) => await appleSignInRoute(req, server),
+    "/auth/google": async (req, server) => await googleSignInRoute(req, server),
     "/auth/logout": async req => await logoutRoute(req),
     "/account/me": async req => await getAccountMeRoute(req),
     "/account": async req => await deleteAccountRoute(req),

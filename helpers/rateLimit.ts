@@ -85,6 +85,11 @@ export const nameCheckBySessionLimiter = new InMemoryRateLimiter({
   windowMs: 60 * 1000,
 });
 
+export const oauthByIpLimiter = new InMemoryRateLimiter({
+  maxRequests: 20,
+  windowMs: 15 * 60 * 1000,
+});
+
 export const getClientIp = (req: Request, server?: Bun.Server): string => {
   const cfIp = req.headers.get("cf-connecting-ip")?.trim();
   if (cfIp) return cfIp;

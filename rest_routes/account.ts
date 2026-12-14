@@ -1,5 +1,6 @@
 import {
   deleteAccountCascade,
+  selectAccountIdentities,
   selectAccountSummary,
 } from "../drizzle/queries/account";
 import {
@@ -7,6 +8,11 @@ import {
   evictAccountFromCache,
   requireAuth,
 } from "../helpers/auth";
+import {
+  OAuthConfigError,
+  OAuthUpstreamError,
+  revokeAppleRefreshToken,
+} from "../helpers/oauthProviders";
 
 export const getAccountMeRoute = async (req: Request) => {
   if (req.method !== "GET") {
@@ -44,6 +50,34 @@ export const deleteAccountRoute = async (req: Request) => {
   if (!authResult.ok) return authResult.response;
 
   try {
+    const identities = await selectAccountIdentities(authResult.auth.accountId);
+    for (const identity of identities) {
+      if (identity.provider !== "apple") continue;
+      if (!identity.appleRefreshToken) {
+        console.warn(
+          `Deleting Apple-bound account ${authResult.auth.accountId} without stored Apple refresh token`,
+        );
+        continue;
+      }
+      try {
+        await revokeAppleRefreshToken(identity.appleRefreshToken);
+      } catch (err) {
+        if (err instanceof OAuthConfigError) {
+          return Response.json(
+            { code: err.code, message: err.message },
+            { status: 503 },
+          );
+        }
+        if (err instanceof OAuthUpstreamError) {
+          return Response.json(
+            { code: err.code, message: err.message },
+            { status: 502 },
+          );
+        }
+        throw err;
+      }
+    }
+
     const deleted = await deleteAccountCascade(authResult.auth.accountId);
     if (!deleted) {
       return Response.json(
