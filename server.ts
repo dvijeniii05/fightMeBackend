@@ -42,6 +42,7 @@ import {
   logoutRoute,
 } from "./rest_routes/auth";
 import { deleteAccountRoute, getAccountMeRoute } from "./rest_routes/account";
+import { getAppVersionRoute } from "./rest_routes/appVersion";
 import {
   checkHeroNameAvailableRoute,
   createAccountHeroRoute,
@@ -230,6 +231,9 @@ const newServer: Bun.Server = Bun.serve({
     return new Response("unhandled request", { status: 501 });
   },
   routes: {
+    // --- App Config ---
+    "/app/version": async req => await getAppVersionRoute(req),
+
     // --- Auth & Account ---
     "/auth/guest": async (req, server) => await guestSignInRoute(req, server),
     "/auth/apple": async (req, server) => await appleSignInRoute(req, server),

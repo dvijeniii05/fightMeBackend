@@ -14,6 +14,21 @@ bun run app.ts
 
 This project was created using `bun init` in bun v1.1.4. [Bun](https://bun.sh) is a fast all-in-one JavaScript runtime.
 
+## Mobile update policy
+
+`GET /app/version` returns independent `ios` and `android` policies. Edit
+`APP_VERSIONS` in [constants/appVersion.ts](constants/appVersion.ts) and deploy
+the backend once the release is available in the corresponding store.
+
+Set `APP_STORE_URL_IOS` and `APP_STORE_URL_ANDROID` to enable store links.
+Environment variables do not override versions. Use three numeric components (up to
+nine digits each), optionally prefixed with `v`. Blank or malformed versions
+or a minimum above latest return `null` for that platform only.
+
+The client requires updates below `minimumSupportedVersion`, offers optional
+updates below `latestVersion`, and skips checks during combat. The API and
+WebSocket do not enforce versions.
+
 ## Authentication and Admin Configuration
 
 1. Set `DB_URL` for PostgreSQL (Neon) and `ADMIN_SECRET` for admin routes (`/misc/createItem`, `/misc/createBot/:heroName`, `/misc/createBotWithItems`, `/dashboard`, `/dashboard-ws`). Admin routes fail closed (`503`) if `ADMIN_SECRET` is unset.
