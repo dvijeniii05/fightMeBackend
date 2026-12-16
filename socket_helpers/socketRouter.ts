@@ -1,5 +1,6 @@
 import { activeHeroesRoute } from "./message_routes/activeHeroesRoute";
 import { activeFightRoomsRoute } from "./message_routes/activeFightRoomsRoute";
+import { closeRoomRoute } from "./message_routes/closeRoomRoute";
 import { createBotRoomRoute } from "./message_routes/createBotRoomRoute";
 import { createRoomRoute } from "./message_routes/createRoomRoute";
 import { currentHpRoute } from "./message_routes/currentHpRoute";
@@ -43,6 +44,8 @@ export const messageRouter = async (
   switch (type) {
     case "createRoom":
       return createRoomRoute(server, ws, rest);
+    case "closeRoom":
+      return closeRoomRoute(server, ws, rest);
     case "joinRoom":
       return joinRoomRoute(server, ws, rest);
     case "createBotRoom":

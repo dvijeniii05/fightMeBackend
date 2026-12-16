@@ -47,8 +47,12 @@ export const publishActiveFightRooms = (server: Bun.Server) =>
 export const hasPendingJoin = (heroId: string) =>
   pendingRoomByChallenger.has(heroId);
 
+export const cancelPendingJoinForRoom = (
+  room: RoomType,
+  reason: JoinRequestEndReason,
+) => Boolean(endJoinRequest(room, reason));
+
 const endJoinRequest = (
-  server: Bun.Server,
   room: RoomType,
   reason: JoinRequestEndReason,
 ) => {
@@ -77,7 +81,7 @@ export const requestDuelJoin = (
   if (pendingByRoom.has(room.id) || hasPendingJoin(challenger.id)) return false;
 
   const timer = setTimeout(() => {
-    endJoinRequest(server, room, "expired");
+    endJoinRequest(room, "expired");
     publishActiveFightRooms(server);
   }, JOIN_REQUEST_WINDOW_MS);
   pendingByRoom.set(room.id, { challenger, timer });
@@ -137,15 +141,15 @@ export const respondDuelJoin = (
     : challengerAvailable
       ? "accepted"
       : "unavailable";
-  const pending = endJoinRequest(server, room, reason);
+  const pending = endJoinRequest(room, reason);
 
   if (pending && reason === "accepted") {
     room.players.push(pending.challenger);
     fightRoomsCache.delete(room.id);
-    if (room.pvpMode === "turns") {
-      startFableTurnRoom(server, room);
-    } else {
+    if (room.pvpMode === "brace") {
       startFablePvpRoom(server, room);
+    } else {
+      startFableTurnRoom(server, room);
     }
   }
   publishActiveFightRooms(server);
@@ -164,6 +168,6 @@ export const cancelDuelJoin = (
   ) {
     return;
   }
-  endJoinRequest(server, room, "cancelled");
+  endJoinRequest(room, "cancelled");
   publishActiveFightRooms(server);
 };

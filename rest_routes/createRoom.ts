@@ -1,7 +1,12 @@
-import { randomUUIDv7, type BunRequest, type ServerWebSocket } from "bun";
+import { randomUUIDv7, type BunRequest } from "bun";
 import { insertFightRoom } from "../drizzle/queries/fightRoom";
 import { selectHero } from "../drizzle/queries/hero";
 import { calculateStatsHelper } from "../helpers/calculateStatsHelper";
+import { hasPendingJoin } from "../helpers/duelJoinRequests";
+import {
+  findWaitingPvpRoomByCreator,
+  hasActiveNonWaitingRoom,
+} from "../helpers/waitingPvpRoom";
 import { isValidSkillLoadout } from "../constants/skills";
 
 export const createRoom = async (
@@ -11,7 +16,25 @@ export const createRoom = async (
   const roomId = randomUUIDv7();
   console.log("CREATE_ROOM_FUNC", heroId);
 
-  //TODO: same user cannot have multiple fightRooms active!!!
+  if (findWaitingPvpRoomByCreator(heroId)) {
+    return Response.json(
+      {
+        code: "PVP_ROOM_ALREADY_EXISTS",
+        message: "You already have an open duel room.",
+      },
+      { status: 409 },
+    );
+  }
+
+  if (hasActiveNonWaitingRoom(heroId) || hasPendingJoin(heroId)) {
+    return Response.json(
+      {
+        code: "ALREADY_IN_ROOM",
+        message: "You are already in a duel.",
+      },
+      { status: 409 },
+    );
+  }
 
   try {
     const hero = await selectHero(heroId);

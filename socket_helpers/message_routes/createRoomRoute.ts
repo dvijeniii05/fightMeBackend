@@ -1,18 +1,29 @@
 import { selectHero } from "../../drizzle/queries/hero";
+import { deleteFightRoom } from "../../drizzle/queries/fightRoom";
 import { isValidSkillLoadout } from "../../constants/skills";
 import { calculateStatsHelper } from "../../helpers/calculateStatsHelper";
 import { sendFablePvpSnapshot } from "../../helpers/fablePvpCoordinator";
 import { sendFableReconnectSnapshot } from "../../helpers/sendFableReconnectSnapshot";
-import { hasPendingJoin } from "../../helpers/duelJoinRequests";
-import type { PvpMode } from "../../types/fableDuelProtocol";
+import {
+  hasPendingJoin,
+  publishActiveFightRooms,
+} from "../../helpers/duelJoinRequests";
+import {
+  findWaitingPvpRoomByCreator,
+  hasActiveNonWaitingRoom,
+} from "../../helpers/waitingPvpRoom";
 import type { RoomType } from "../../types/roomType";
 import {
-  fableTurnRoomsCache,
   fightRoomsCache,
   userRoomsCache,
   userSockets,
 } from "../socketCache";
-import { topic } from "../socketTopics";
+
+const cleanupUnusedRoom = (roomId: string) => {
+  void deleteFightRoom(roomId).catch(error =>
+    console.error("Failed to delete unused PvP room", roomId, error),
+  );
+};
 
 export const createRoomRoute = async (
   server: Bun.Server,
@@ -22,32 +33,87 @@ export const createRoomRoute = async (
   parsedMessage: {
     heroId: string;
     roomId: string;
-    pvpMode?: PvpMode;
   },
 ) => {
   console.log("CREATING_ROOM");
-  // Get userInfo from DB OR via socket?? (DB is safer)
-  // Populate required fields in a const
-  // Create a rom in rooms.MAP object
 
   try {
     if (
       ws.data.heroId !== parsedMessage.heroId ||
-      userSockets.get(parsedMessage.heroId) !== ws ||
-      hasPendingJoin(parsedMessage.heroId)
+      userSockets.get(parsedMessage.heroId) !== ws
     )
       return;
-    if (sendFablePvpSnapshot(ws, parsedMessage.heroId)) return;
-    const existingRoomId = userRoomsCache.get(parsedMessage.heroId)?.id;
+
+    if (hasPendingJoin(parsedMessage.heroId)) {
+      cleanupUnusedRoom(parsedMessage.roomId);
+      return;
+    }
+
     if (
-      existingRoomId &&
-      fableTurnRoomsCache.has(existingRoomId) &&
-      sendFableReconnectSnapshot(ws, parsedMessage.heroId)
-    )
+      sendFablePvpSnapshot(ws, parsedMessage.heroId) ||
+      sendFableReconnectSnapshot(ws, parsedMessage.heroId) ||
+      hasActiveNonWaitingRoom(parsedMessage.heroId)
+    ) {
+      cleanupUnusedRoom(parsedMessage.roomId);
       return;
+    }
+
+    const existingWaitingRoom = findWaitingPvpRoomByCreator(
+      parsedMessage.heroId,
+    );
+    if (existingWaitingRoom) {
+      if (existingWaitingRoom.id !== parsedMessage.roomId) {
+        cleanupUnusedRoom(parsedMessage.roomId);
+      }
+      ws.send(
+        JSON.stringify({
+          type: "personal_room_update",
+          data: existingWaitingRoom,
+        }),
+      );
+      ws.send(
+        JSON.stringify({
+          type: "error",
+          message: "You already have an open duel room.",
+        }),
+      );
+      return;
+    }
+
     const hero = await selectHero(parsedMessage.heroId);
     console.log("Hero", hero);
     if (hero) {
+      if (
+        userSockets.get(parsedMessage.heroId) !== ws ||
+        hasPendingJoin(parsedMessage.heroId) ||
+        hasActiveNonWaitingRoom(parsedMessage.heroId)
+      ) {
+        cleanupUnusedRoom(parsedMessage.roomId);
+        return;
+      }
+
+      const concurrentWaitingRoom = findWaitingPvpRoomByCreator(
+        parsedMessage.heroId,
+      );
+      if (concurrentWaitingRoom) {
+        if (concurrentWaitingRoom.id !== parsedMessage.roomId) {
+          cleanupUnusedRoom(parsedMessage.roomId);
+        }
+        ws.send(
+          JSON.stringify({
+            type: "personal_room_update",
+            data: concurrentWaitingRoom,
+          }),
+        );
+        ws.send(
+          JSON.stringify({
+            type: "error",
+            message: "You already have an open duel room.",
+          }),
+        );
+        return;
+      }
+
       const { hp: calcHp, ...calcStats } = calculateStatsHelper(hero);
       console.log("CALC_STATS", calcStats);
 
@@ -95,7 +161,7 @@ export const createRoomRoute = async (
           },
         ],
         isPvp: true,
-        pvpMode: parsedMessage.pvpMode === "turns" ? "turns" : "brace",
+        pvpMode: "turns",
         rounds: [],
       };
 
@@ -118,16 +184,7 @@ export const createRoomRoute = async (
         }),
       );
 
-      const roomsArray = Array.from(fightRoomsCache.values());
-      // console.log("FIGHT_ROOMS_ARRAY", roomsArray);
-
-      server.publish(
-        topic.activeFightRooms,
-        JSON.stringify({
-          type: topic.activeFightRooms,
-          rooms: roomsArray,
-        }),
-      );
+      publishActiveFightRooms(server);
     } else {
       console.log("NO_HERO_FOUND");
     }

@@ -3,9 +3,14 @@ import { isValidSkillLoadout } from "../../constants/skills";
 import { calculateStatsHelper } from "../../helpers/calculateStatsHelper";
 import {
   hasPendingJoin,
+  publishActiveFightRooms,
   requestDuelJoin,
 } from "../../helpers/duelJoinRequests";
-import { fightRoomsCache, userRoomsCache, userSockets } from "../socketCache";
+import {
+  closeWaitingPvpRoomForHero,
+  hasActiveNonWaitingRoom,
+} from "../../helpers/waitingPvpRoom";
+import { fightRoomsCache, userSockets } from "../socketCache";
 
 export const joinRoomRoute = async (
   server: Bun.Server,
@@ -23,7 +28,7 @@ export const joinRoomRoute = async (
     if (
       ws.data.heroId !== parsedMessage.heroId ||
       userSockets.get(parsedMessage.heroId) !== ws ||
-      userRoomsCache.has(parsedMessage.heroId) ||
+      hasActiveNonWaitingRoom(parsedMessage.heroId) ||
       hasPendingJoin(parsedMessage.heroId)
     ) {
       return;
@@ -35,6 +40,14 @@ export const joinRoomRoute = async (
       return;
     }
 
+    if (
+      userSockets.get(parsedMessage.heroId) !== ws ||
+      hasActiveNonWaitingRoom(parsedMessage.heroId) ||
+      hasPendingJoin(parsedMessage.heroId)
+    ) {
+      return;
+    }
+
     const selectedRoom = fightRoomsCache.get(parsedMessage.roomId);
     if (!selectedRoom) {
       console.log("NO_ROOM_FOR_THIS_USER");
@@ -42,6 +55,7 @@ export const joinRoomRoute = async (
     }
 
     if (
+      !selectedRoom.isPvp ||
       selectedRoom.status !== "waiting" ||
       selectedRoom.players.length !== 1 ||
       selectedRoom.joinPending ||
@@ -57,8 +71,14 @@ export const joinRoomRoute = async (
     }
 
     const { hp: calcHp, ...calcStats } = calculateStatsHelper(hero);
+    const closedOwnWaitingRoom = closeWaitingPvpRoomForHero(
+      server,
+      parsedMessage.heroId,
+      { publish: false },
+    );
+
     // The creator accepts or declines; the duel starts only on acceptance.
-    requestDuelJoin(server, selectedRoom, {
+    const requested = requestDuelJoin(server, selectedRoom, {
       id: parsedMessage.heroId,
       name: hero.nickname,
       avatar: hero.avatar,
@@ -86,6 +106,9 @@ export const joinRoomRoute = async (
         : undefined,
       criticalStrikes: hero.criticalStrikes,
     });
+    if (!requested && closedOwnWaitingRoom) {
+      publishActiveFightRooms(server);
+    }
   } catch (err) {
     console.log("BAD_ERROR_500", err);
   }

@@ -54,6 +54,19 @@ export type JoinCancelMessage = {
   heroId: string;
 };
 
+// Client (creator) -> Server.
+export type CloseRoomMessage = {
+  type: "closeRoom";
+  roomId: string;
+  heroId: string;
+};
+
+// Server -> creator when a waiting PvP room is closed or replaced.
+export type RoomClosedMessage = {
+  type: "roomClosed";
+  roomId: string;
+};
+
 // Server -> both fighters once both turn-duel scenes are ready.
 export type DuelCountdownMessage = {
   type: "duelCountdown";
@@ -65,4 +78,5 @@ export type DuelServerMessage =
   | JoinRequestMessage
   | JoinRequestPendingMessage
   | JoinRequestEndedMessage
+  | RoomClosedMessage
   | DuelCountdownMessage;

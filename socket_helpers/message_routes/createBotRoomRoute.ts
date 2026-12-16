@@ -1,11 +1,19 @@
 import { selectHero } from "../../drizzle/queries/hero";
 import { selectFightRoom } from "../../drizzle/queries/fightRoom";
 import { prepareFablePveRoom } from "../../helpers/activateFablePveRoom";
+import { sendFablePvpSnapshot } from "../../helpers/fablePvpCoordinator";
 import { sendFableReconnectSnapshot } from "../../helpers/sendFableReconnectSnapshot";
 import { calculateStatsHelper } from "../../helpers/calculateStatsHelper";
+import {
+  hasPendingJoin,
+  publishActiveFightRooms,
+} from "../../helpers/duelJoinRequests";
+import {
+  closeWaitingPvpRoomForHero,
+  hasActiveNonWaitingRoom,
+} from "../../helpers/waitingPvpRoom";
 import type { RoomType } from "../../types/roomType";
-import { fightRoomsCache, userRoomsCache, userSockets } from "../socketCache";
-import { topic } from "../socketTopics";
+import { userSockets } from "../socketCache";
 import { isValidSkillLoadout } from "../../constants/skills";
 
 export const createBotRoomRoute = async (
@@ -27,11 +35,13 @@ export const createBotRoomRoute = async (
   try {
     if (
       ws.data.heroId !== parsedMessage.heroId ||
-      userSockets.get(parsedMessage.heroId) !== ws
+      userSockets.get(parsedMessage.heroId) !== ws ||
+      hasPendingJoin(parsedMessage.heroId)
     )
       return;
     if (sendFableReconnectSnapshot(ws, parsedMessage.heroId)) return;
-    if (userRoomsCache.has(parsedMessage.heroId)) return;
+    if (sendFablePvpSnapshot(ws, parsedMessage.heroId)) return;
+    if (hasActiveNonWaitingRoom(parsedMessage.heroId)) return;
     const hero = await selectHero(parsedMessage.heroId);
     const bot = await selectHero(
       parsedMessage.botId + "-" + parsedMessage.roomId,
@@ -116,21 +126,23 @@ export const createBotRoomRoute = async (
       };
 
       console.log("NEW_ROOM", room);
-      if (userSockets.get(parsedMessage.heroId) !== ws) return;
+      if (
+        userSockets.get(parsedMessage.heroId) !== ws ||
+        hasPendingJoin(parsedMessage.heroId)
+      )
+        return;
       if (sendFableReconnectSnapshot(ws, parsedMessage.heroId)) return;
-      if (userRoomsCache.has(parsedMessage.heroId)) return;
+      if (sendFablePvpSnapshot(ws, parsedMessage.heroId)) return;
+      if (hasActiveNonWaitingRoom(parsedMessage.heroId)) return;
+
+      closeWaitingPvpRoomForHero(server, parsedMessage.heroId, {
+        publish: false,
+      });
+
       const fableRoom = prepareFablePveRoom(ws, room);
       console.log("FABLE_FIGHT_ROOM", fableRoom.id);
 
-      const roomsArray = Array.from(fightRoomsCache.values());
-
-      server.publish(
-        topic.activeFightRooms,
-        JSON.stringify({
-          type: topic.activeFightRooms,
-          rooms: roomsArray,
-        }),
-      );
+      publishActiveFightRooms(server);
     } else {
       console.log("NO_HERO_OR_BOT_FOUND");
     }
