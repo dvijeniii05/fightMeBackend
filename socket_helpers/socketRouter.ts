@@ -8,6 +8,7 @@ import { joinRoomRoute } from "./message_routes/joinRoomRoute";
 import { reconnectRoomRoute } from "./message_routes/reconnectRoomRoute";
 import { commitDefenseRoute } from "./message_routes/commitDefenseRoute";
 import { commitStrikeRoute } from "./message_routes/commitStrikeRoute";
+import { combatEmoteRoute } from "./message_routes/combatEmote";
 import {
   cancelPreparedFablePveRoom,
   readyFablePveRoom,
@@ -42,6 +43,8 @@ export const messageRouter = async (
   const { type, ...rest } = message;
   console.log("MESSAGE_ROUTER_msg_type:", type);
   switch (type) {
+    case "combatEmote":
+      return combatEmoteRoute(ws, rest);
     case "createRoom":
       return createRoomRoute(server, ws, rest);
     case "closeRoom":
